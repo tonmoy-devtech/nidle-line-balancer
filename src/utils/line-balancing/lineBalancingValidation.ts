@@ -2,7 +2,7 @@
 // Pure helpers that turn untrusted user / API values into either a usable
 // number or `null`. They never throw and never round.
 
-import { EMPTY_OPERATOR_VALUES, EPSILON, PERCENT } from "./lineBalancingConstants.ts";
+import { EMPTY_OPERATOR_VALUES, PERCENT } from "./lineBalancingConstants.ts";
 import type { EngineWarning, WarningCode, WarningSeverity } from "../../types/pre-production/lineBalancing.types.ts";
 
 /** True for real, finite numbers (rejects NaN, ±Infinity, non-numbers). */
@@ -28,11 +28,6 @@ export function isPercentBelowHundred(value: unknown): value is number {
 /** Percent in (0, 100] — used for Target Efficiency %. */
 export function isPositivePercentUpToHundred(value: unknown): value is number {
   return isFiniteNumber(value) && value > 0 && value <= PERCENT;
-}
-
-/** Floating-point equality within EPSILON. */
-export function approxEqual(a: number, b: number): boolean {
-  return Math.abs(a - b) <= EPSILON;
 }
 
 /** Normalises an operator value; empty / "null" → null. */

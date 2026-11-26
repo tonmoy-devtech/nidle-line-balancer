@@ -120,7 +120,10 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
   const knownSeqs = new Set<number>();
   const opIndex = new Map<number, ValidOperation>();
   const obInOrder = [];
-  for (const op of input.ob ?? []) {
+  // Audit fix P5: process operations in sequence order (stable sort) so every
+  // floating-point sum is accumulated in the same order whatever order the
+  // API returns rows in — results are bit-identical, not just "close".
+  for (const op of [...(input.ob ?? [])].sort(bySeq)) {
     if (knownSeqs.has(op.seq)) {
       warnings.add("DUPLICATE_SEQUENCE", "error",
         `Sequence ${op.seq} appears more than once in the OB. Only the first operation is used.`, { seq: op.seq });
@@ -430,6 +433,11 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
   };
 
   return { operations, workstations: wsMetrics, units, kpis, warnings: warnings.items };
+}
+
+/** Stable ascending sequence order; invalid (NaN) sequences keep their relative order. */
+function bySeq(a: { seq: number }, b: { seq: number }): number {
+  return a.seq - b.seq || 0;
 }
 
 /** F18 — Σ (allocated × op workload) ÷ Av. 0 for an empty WS; null when Av ≤ 0. */
