@@ -1,0 +1,113 @@
+# nidle-line-balancer
+
+AI-Assisted Automatic Sewing Line Balancing System. **"AI-Assisted" is a product name.** The system uses algorithmic optimization and rule-based explanations. It does **not** use an LLM, machine learning, or any paid or external AI service.
+
+**Status: Phase 1 (calculation engine and unit tests).** There is no UI or optimizer yet.
+The engine is meant to be the single source of truth for both the manual line-layout board and the later **AI Suggest** button.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `npm install` | Installs TypeScript and Node types (the only dev dependencies). |
+| `npm test` | Runs all unit tests with Node's built-in `node:test` (Node ≥ 23.6 runs `.ts` natively). |
+| `npm run typecheck` | Runs `tsc --noEmit` in strict mode. |
+
+## Folder structure (same conventions as nidleweb-react)
+
+```
+src/
+  types/pre-production/lineBalancing.types.ts   input / result / warning types
+  utils/line-balancing/                         the calculation engine
+    lineBalancingConstants.ts    every business number (60 min/hr, 30 samples, default NPT, FREE_TYPES)
+    lineBalancingValidation.ts   safe number parsing, range checks, WarningCollector
+    lineBalancingCalculations.ts pure scalar formulas F1–F6, F12–F15, F21–F26, F29
+    workstationAllocation.ts     per-WS minute allocation, section M-SMV, support budget (F2, F7–F11)
+    workstationMerge.ts          operator units, merged-WS Av split and load (F16, F19)
+    operatorPerformance.ts       operator performance fallback chain (F27)
+    layoutMetrics.ts             computeLayoutMetrics(input): the one function the UI and optimizer call
+    index.ts                     public API
+    tests/                       node:test unit tests + fixtures
+```
+
+`types/` and `utils/` follow nidleweb-react (`src/types/pre-production/*.types.ts`, `src/utils/linelayout/*`). The tests use a plain `tests/` folder rather than `__tests__`, because nidleweb-react treats names containing `__` as stale files.
+
+**Engine rules:**
+- No React.
+- No rounding. Round only when displaying a value.
+- No `Date` or random values, so results are deterministic.
+- Never throws on user data. Anything that can't be computed is `null`, together with a coded warning.
+
+## Units
+
+| Quantity | Unit |
+|---|---|
+| SMV, workload, load, cycle | minutes per piece (min/pc) |
+| Available, allocated and support minutes | minutes per hour of one position (min/hr) |
+| Rate, output | pieces per hour (pcs/hr) |
+| MP, A.MAN, R.MAN | persons |
+| Settings with a `Pct` suffix | percent 0–100 |
+| Performance | ratio (1.0 = 100 % of standard) |
+
+## Calculation specification
+
+**Worked example:**
+- Planned MP 5, Balance Tolerance 10 %, Eff 85 %, target 170/hr. Every WS has Av 60.
+- op1 Shoulder Join, OVL, 0.30 → WS1.
+- op2 Side Seam, OVL, 0.60 → WS2 + WS3.
+- op3 Sleeve Hem, FL, 0.25 → WS4.
+- op4 Label, SNLS, 0.10 → WS5.
+- op5 Care Label, SNLS, 0.15 → WS5.
+
+| # | Metric | Formula | Example |
+|---|---|---|---|
+| F1 | Style SMV | Σ valid OB SMV (the standard; M-SMV is not included) | 1.40 |
+| F2 | Effective SMV | When the section M-SMV is valid: op.smv × M ÷ Σ section smv. Otherwise the OB SMV. | WS5 with M 0.20 → 0.08 / 0.12 |
+| F3 | Pitch time (CL) | Style SMV ÷ Planned MP | 0.28 |
+| F4 | Takt time | 60 ÷ target/hr | 0.3529 |
+| F5 | Minimum MP | ceil(SMV × target ÷ (60 × Eff)) | 5 |
+| F6 | UCL / LCL | CL × (1 ± tolerance), LCL ≥ 0 | 0.308 / 0.252 |
+| F7 | Support budget | Minutes mode: ws.supMin if > 0, else Σ ref.supportMin. PCS mode: Σ pcs × effSMV. | 15 / 6 |
+| F8 | Assign capacity | max(0, Av − budget) | 45 |
+| F9 | Assigned allocation | capacity × effSMV ÷ Σ effSMV of the section | 24 / 36 |
+| F10 | Support allocation | PCS: pcs × effSMV. Minutes: budget × effSMV share, or ref.supportMin. | 15 |
+| F11 | Op rate | Σ allocated ÷ effSMV, summed over every workstation | op2 = 200 |
+| F12 | Op workload | 60 ÷ rate | op2 = 0.30 |
+| F13 | A.MAN | (assigned + support minutes) ÷ 60 | Σ = 5.0 |
+| F14 | R.MAN | OB SMV ÷ CL | op2 = 2.1429 |
+| F15 | Manpower gap | A.MAN − R.MAN | op2 = −0.1429 |
+| F16 | Layout MP | Σ positions of active units (a merged group = 1) | 5 |
+| F17 | Distinct operators | unique operators across active units | 5 |
+| F18 | WS load | Σ (allocated × op workload) ÷ Av | 0.30 … 0.25 |
+| F19 | Merged group load | Σ (member load × member Av) ÷ 60 | 0.40 (v3 shows 0.80) |
+| F20 | Bottleneck | highest op workload; null if any op is unassigned | 0.30 |
+| F21 | Potential output | Layout MP × 60 ÷ effective work content* | 214.29 |
+| F22 | Actual output | 60 ÷ bottleneck | 200 |
+| F23 | Balancing loss | Potential − Actual; % = loss ÷ Potential | 14.29 = 6.67 % |
+| F24 | Balance efficiency | Actual ÷ Potential × 100 | 93.33 % |
+| F25 | Planned output | Actual × Eff | 170 |
+| F26 | Line efficiency (IE) | output × Style SMV ÷ (Layout MP × 60) | 79.33 % at 170 |
+| F27 | Performance | SMV ÷ actual CT, not capped. Uses history (≥ 30 samples), then machine skill, then 1.0. | 1.10 |
+| F28 | Predicted rate | Σ allocated × perf ÷ effSMV | op2 = 185 |
+| F29 | Predicted output | 60 ÷ predicted bottleneck × (1 − NPT%) | 175.75 at NPT 5 % |
+
+\* **Effective work content** is Σ over operations of (allocated minutes ÷ rate). It equals Style SMV whenever no M-SMV is used. You approved this basis so that Actual can never exceed Potential. Line efficiency, R.MAN and CL stay on the standard OB SMV.
+
+## Approved business rules
+- **Q1, M-SMV:**
+  - M-SMV is a total for the whole section, scaled across its operations, always from the original OB SMV.
+  - 0 means no override.
+  - A negative value, refs that disagree, a value above the section total, or a section whose SMV total is 0 are all ignored, with a warning.
+- **Q2, potential output:** uses Layout MP. Planned MP only sets CL and R.MAN.
+- **Q3, performance history:** needs at least 30 valid samples. Otherwise the operator's machine-type skill is used, then 100 %.
+- **Q4, Expected NPT %:** a manual setting, default 0, accepted range 0 ≤ NPT < 100. It is applied only in F29.
+
+## Assumptions and limitations
+1. A machine-type skill value is treated as a performance ratio (SMV/CT). The NIDLE IoT code suggests this, but it isn't documented.
+2. Several history records for the same operator and operation are combined as a sample-weighted mean. When skill records are duplicated, the first valid one is used.
+3. Skill is looked up by the **operation's** machine type.
+4. Inside a workstation, minutes are shared in proportion to effective SMV (the same as v3).
+5. Any unassigned or zero-minute operation makes Bottleneck, Actual, Loss and Predicted output `null`, because the line can't finish a garment.
+6. Support time above Av is reported as an error. The engine doesn't silently scale it down.
+7. Merged-group load divides by 60 (F19, as approved). If a group's member Av doesn't sum to 60, a `MERGED_AV_NOT_60` warning is raised.
+8. Not in Phase 1: machine-type, precedence, inventory and training constraints, fake data, observed (IoT) production, the optimizer, and the UI.
