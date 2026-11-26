@@ -81,7 +81,9 @@ export function resolveSection(
   const manualValues: number[] = [];
   const valid: { seq: number; ref: OpRef; smv: number }[] = [];
 
-  for (const ref of refs) {
+  // Audit fix P5: sequence order (stable) makes section sums order-independent.
+  const ordered = [...refs].sort((a, b) => a.seq - b.seq || 0);
+  for (const ref of ordered) {
     if (!knownSeqs.has(ref.seq)) {
       warnings.add("UNKNOWN_OPERATION_REF", "warning",
         `WS${wsNo} ${label} section references operation seq ${ref.seq}, which is not in the OB. It is ignored.`,

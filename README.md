@@ -12,6 +12,9 @@ The engine is meant to be the single source of truth for both the manual line-la
 | `npm install` | Installs TypeScript and Node types (the only dev dependencies). |
 | `npm test` | Runs all unit tests with Node's built-in `node:test` (Node ≥ 23.6 runs `.ts` natively). |
 | `npm run typecheck` | Runs `tsc --noEmit` in strict mode. |
+| `npm run test:coverage` | Runs the tests with Node's built-in code coverage (engine files only). |
+
+The Phase 1 technical audit is in [docs/audit/phase-1-calculation-audit.md](docs/audit/phase-1-calculation-audit.md). Its tests (`tests/audit/`) check every formula against an independent exact-arithmetic oracle (`exactOracle.ts`) and against hand derivations.
 
 ## Folder structure (same conventions as nidleweb-react)
 
