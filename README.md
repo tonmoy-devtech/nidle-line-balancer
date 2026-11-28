@@ -104,6 +104,11 @@ src/
 - **Q2, potential output:** uses Layout MP. Planned MP only sets CL and R.MAN.
 - **Q3, performance history:** needs at least 30 valid samples. Otherwise the operator's machine-type skill is used, then 100 %.
 - **Q4, Expected NPT %:** a manual setting, default 0, accepted range 0 ≤ NPT < 100. It is applied only in F29.
+- **Combined minute rule (mandatory):** on every workstation and merged group, **Assigned + Support ≤ Available**, with Available > 0. Assigned ≤ Available and Support ≤ Available are each checked as well.
+  - The check is `checkWorkstationMinutes()`, enforced inside `computeLayoutMetrics()`.
+  - Assigned minutes are derived as Av − Support unless an explicit `Workstation.assignMin` is given (for example a saved layout's `assignedMinutes`). Values are never clamped or changed.
+  - Violations are listed in `metrics.minuteViolations` (WS, unit, entered values, excess minutes, reasons) and raised as error warnings.
+  - Operations on a failing workstation get `allocationValid = false`. Every KPI that depends on them (bottleneck, outputs, loss, efficiencies, Σ A.MAN, the affected loads) is `null`. Independent KPIs are kept: Style SMV, CL, UCL/LCL, takt, Minimum MP, R.MAN, Layout MP, operators and potential output.
 
 ## Assumptions and limitations
 1. A machine-type skill value is treated as a performance ratio (SMV/CT). The NIDLE IoT code suggests this, but it isn't documented.
@@ -111,6 +116,6 @@ src/
 3. Skill is looked up by the **operation's** machine type.
 4. Inside a workstation, minutes are shared in proportion to effective SMV (the same as v3).
 5. Any unassigned or zero-minute operation makes Bottleneck, Actual, Loss and Predicted output `null`, because the line can't finish a garment.
-6. Support time above Av is reported as an error. The engine doesn't silently scale it down.
+6. Support time above Av, or Assigned + Support above Av, is reported as an error, and dependent KPIs become `null`. The engine never scales a value down.
 7. Merged-group load divides by 60 (F19, as approved). If a group's member Av doesn't sum to 60, a `MERGED_AV_NOT_60` warning is raised.
 8. Not in Phase 1: machine-type, precedence, inventory and training constraints, fake data, observed (IoT) production, the optimizer, and the UI.

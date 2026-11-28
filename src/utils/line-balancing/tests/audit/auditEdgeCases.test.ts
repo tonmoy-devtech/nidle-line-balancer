@@ -182,21 +182,24 @@ describe("Edge cases — fail safely with meaningful warnings", () => {
     const m = computeLayoutMetrics(baseLayout({ availableOperatorIds: ["OP1", "OP2", "OP3", "OP4"] }));
     assert.ok(hasWarning(m.warnings, "OPERATOR_UNAVAILABLE", { operatorId: "OP5" }));
   });
-  it("zero available minutes → INVALID_AVAILABLE_MINUTES + ZERO_ALLOCATION, outputs null", () => {
+  it("zero available minutes → INVALID_AVAILABLE_MINUTES on the WS, INVALID_ALLOCATION on its op, outputs null", () => {
     const layout = baseLayout();
     layout.workstations[0] = ws(1, { assign: [ref(1)], avMin: 0 });
     const m = computeLayoutMetrics(layout);
     assert.ok(hasWarning(m.warnings, "INVALID_AVAILABLE_MINUTES", { wsNo: 1 }));
-    assert.ok(hasWarning(m.warnings, "ZERO_ALLOCATION", { seq: 1 }));
+    assert.ok(hasWarning(m.warnings, "INVALID_ALLOCATION", { seq: 1 }));
     assert.equal(m.kpis.actualOutput, null);
   });
-  it("support minutes greater than available → SUPPORT_EXCEEDS_AVAILABLE error (P2: KPIs still returned — see audit)", () => {
+  it("RESOLVED P2: support > available blocks every dependent KPI (no phantom minutes)", () => {
     const layout = baseLayout();
     layout.workstations.push(ws(6, { support: [ref(3)], supMin: 120 }));
     const m = computeLayoutMetrics(layout);
     assert.ok(hasWarning(m.warnings, "SUPPORT_EXCEEDS_AVAILABLE", { wsNo: 6 }));
-    assert.ok(m.warnings.some((w) => w.severity === "error"), "error severity lets the UI block the KPIs");
-    assert.ok(m.kpis.totalAMan > m.kpis.layoutMP, "documented: phantom minutes appear in A.MAN");
+    assert.ok(hasWarning(m.warnings, "INVALID_ALLOCATION", { seq: 3 }));
+    assert.equal(m.kpis.totalAMan, null, "phantom minutes never reach A.MAN");
+    for (const k of ["actualOutput", "balancingLoss", "balanceEfficiencyPct", "plannedOutput", "predictedOutput"] as const) {
+      assert.equal(m.kpis[k], null, k);
+    }
   });
   it("an operation done only through support minutes is computed and reported (info)", () => {
     const layout = baseLayout();
