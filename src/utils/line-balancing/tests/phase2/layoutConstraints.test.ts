@@ -54,7 +54,7 @@ describe("Constraints — a valid layout", () => {
   it("is feasible through evaluateLayout (metrics + constraints)", () => {
     const result = evaluateLayout({ ...validLayout(), availableOperatorIds: ["A", "B", "C", "D"] }, context());
     assert.equal(result.feasible, true);
-    assert.ok(result.metrics.kpis.actualOutput !== null);
+    assert.ok(result.metrics.kpis.standardPaceOutput !== null);
   });
   it("does not modify the layout", () => {
     const layout = validLayout();

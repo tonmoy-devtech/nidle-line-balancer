@@ -22,7 +22,7 @@ const ROWS: { key: string; label: string; unit: string; provisional: boolean; be
   { key: "targetCycle", label: "Target cycle", unit: "min/pc", provisional: false, better: "none", get: (a) => a.plan?.cycle ?? null },
   { key: "bottleneck", label: "Standard bottleneck", unit: "min/pc", provisional: false, better: "lower", get: (a) => a.evaluation?.metrics.kpis.bottleneckWorkload ?? null },
   { key: "predictedBottleneck", label: "Predicted bottleneck CT", unit: "min/pc", provisional: false, better: "lower", get: (a) => a.evaluation?.metrics.kpis.predictedBottleneckWorkload ?? null },
-  { key: "actualOutput", label: "Max output (standard pace)", unit: "pcs/hr", provisional: false, better: "higher", get: (a) => a.evaluation?.metrics.kpis.actualOutput ?? null },
+  { key: "standardPaceOutput", label: "Max output (standard pace)", unit: "pcs/hr", provisional: false, better: "higher", get: (a) => a.evaluation?.metrics.kpis.standardPaceOutput ?? null },
   { key: "plannedOutput", label: "Planned output (at Eff %)", unit: "pcs/hr", provisional: false, better: "higher", get: (a) => a.evaluation?.metrics.kpis.plannedOutput ?? null },
   { key: "predictedOutput", label: "Predicted output", unit: "pcs/hr", provisional: false, better: "higher", get: (a) => a.evaluation?.metrics.kpis.predictedOutput ?? null },
   { key: "balanceEfficiency", label: "Balance efficiency", unit: "%", provisional: false, better: "higher", get: (a) => a.evaluation?.metrics.kpis.balanceEfficiencyPct ?? null },

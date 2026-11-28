@@ -111,8 +111,8 @@ export function potentialOutput(layoutMP: number, workContent: number): number |
   return mp === null || content === null ? null : (mp * MINUTES_PER_HOUR) / content;
 }
 
-/** F22 — Actual output (pcs/hr) at standard pace = 60 ÷ bottleneck workload. */
-export function actualOutput(bottleneckWorkload: number | null): number | null {
+/** F22 — Standard-pace output (pcs/hr) = 60 ÷ bottleneck workload. (Formerly "actual output"; renamed in N1 so it is never confused with observed IoT output.) */
+export function standardPaceOutput(bottleneckWorkload: number | null): number | null {
   const bottleneck = positiveOrNull(bottleneckWorkload);
   return bottleneck === null ? null : MINUTES_PER_HOUR / bottleneck;
 }

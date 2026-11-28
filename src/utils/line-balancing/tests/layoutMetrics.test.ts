@@ -81,7 +81,7 @@ describe("Base 5-operation example (F1–F26)", () => {
   });
   it("F21–F24 Potential 214.29, Actual 200, Loss 14.29 (6.67 %), Balance efficiency 93.33 %", () => {
     assertClose(k.potentialOutput, POTENTIAL_5);
-    assertClose(k.actualOutput, 200);
+    assertClose(k.standardPaceOutput, 200);
     assertClose(k.balancingLoss, POTENTIAL_5 - 200);
     assertClose(k.balancingLossPct, 100 / 15);
     assertClose(k.balanceEfficiencyPct, 1400 / 15);
@@ -116,7 +116,7 @@ describe("Support time (F7–F10) through the full engine", () => {
     assertClose(opBySeq(m, 5).aMan, 0.85);
     assertClose(k.totalAMan, 5, "Σ A.MAN = operators");
     assert.deepEqual(k.bottleneckSeqs, [3]);
-    assertClose(k.actualOutput, 180);
+    assertClose(k.standardPaceOutput, 180);
     assertClose(k.potentialOutput, POTENTIAL_5);
     assertClose(k.balancingLoss, POTENTIAL_5 - 180);
     assertClose(k.balancingLossPct, 16);
@@ -128,7 +128,7 @@ describe("Support time (F7–F10) through the full engine", () => {
   it("supMin 0 + ref.supportMin 15 gives the same result (no double count)", () => {
     const viaWs = computeLayoutMetrics(supportLayout({ supMin: 15 }, ref(5))).kpis;
     const viaRef = computeLayoutMetrics(supportLayout({ supMin: 0 }, ref(5, { supportMin: 15 }))).kpis;
-    assertClose(viaRef.actualOutput, viaWs.actualOutput ?? Number.NaN);
+    assertClose(viaRef.standardPaceOutput, viaWs.standardPaceOutput ?? Number.NaN);
     assertClose(viaRef.totalAMan, 5);
   });
   it("PCS mode: 40 pcs × 0.15 = 6 min → op3 0.2778, op5 0.2143, Σ A.MAN 5", () => {
@@ -140,7 +140,7 @@ describe("Support time (F7–F10) through the full engine", () => {
     assertClose(opBySeq(m, 3).aMan, 0.9);
     assertClose(opBySeq(m, 5).aMan, 0.7);
     assertClose(m.kpis.totalAMan, 5);
-    assertClose(m.kpis.actualOutput, 200, "op1/op2 still limit the line");
+    assertClose(m.kpis.standardPaceOutput, 200, "op1/op2 still limit the line");
   });
 });
 
@@ -166,7 +166,7 @@ describe("Merged workstations (F16, F19)", () => {
     assertClose(k.totalAMan, 1);
   });
   it("one operator doing 0.40 min of work → Actual 150 = Potential 150, loss 0", () => {
-    assertClose(k.actualOutput, 150);
+    assertClose(k.standardPaceOutput, 150);
     assertClose(k.potentialOutput, 150);
     assertClose(k.balancingLoss, 0);
     assertClose(k.balanceEfficiencyPct, 100);
@@ -196,7 +196,7 @@ describe("M-SMV through the full engine (Q1 + effective balance basis)", () => {
     assertClose(k.styleSmv, 1.4, "Style SMV stays on the OB standard");
     assertClose(k.effectiveStyleSmv, 1.35);
     assertClose(k.potentialOutput, 300 / 1.35);
-    assertClose(k.actualOutput, 200);
+    assertClose(k.standardPaceOutput, 200);
     assertClose(k.balancingLossPct, 10);
     assertClose(opBySeq(m, 4).rMan, 0.1 / 0.28, "R.MAN keeps the OB SMV");
     assertClose(k.plannedLineEfficiencyPct, (238 / 300) * 100, "line efficiency keeps the OB SMV");
@@ -207,11 +207,11 @@ describe("M-SMV through the full engine (Q1 + effective balance basis)", () => {
     layout.workstations[1] = ws(2, { assign: [ref(2, { manualSmv: 0.2 })] });
     layout.workstations[2] = ws(3, { assign: [ref(2, { manualSmv: 0.2 })] });
     const k = computeLayoutMetrics(layout).kpis;
-    assertClose(k.actualOutput, 240, "bottleneck is now 0.25");
+    assertClose(k.standardPaceOutput, 240, "bottleneck is now 0.25");
     // op1 0.20 + op2 0.20 (120 min ÷ 600 pcs) + op3 0.25 + op4 0.10 + op5 0.15
     assertClose(k.effectiveStyleSmv, 0.9);
     assertClose(k.potentialOutput, 300 / 0.9, "333.33 — with the OB basis it would be 214.29 < Actual");
-    assert.ok((k.actualOutput ?? 0) <= (k.potentialOutput ?? 0));
+    assert.ok((k.standardPaceOutput ?? 0) <= (k.potentialOutput ?? 0));
     assertClose(k.balanceEfficiencyPct, 72);
     assert.ok((k.balancingLoss ?? -1) >= 0);
   });
@@ -252,7 +252,7 @@ describe("Operator performance (F27–F29, rules Q3/Q4)", () => {
   });
   it("NPT is deducted only from predicted output (actual/planned unchanged)", () => {
     const k = computeLayoutMetrics(performanceLayout(5)).kpis;
-    assertClose(k.actualOutput, 200);
+    assertClose(k.standardPaceOutput, 200);
     assertClose(k.plannedOutput, 170);
     assertClose(k.balanceEfficiencyPct, 1400 / 15);
   });
@@ -313,7 +313,7 @@ describe("Missing, zero and invalid inputs", () => {
     const m = computeLayoutMetrics(layout);
     assert.ok(hasWarning(m.warnings, "UNASSIGNED_OPERATION", { seq: 3 }));
     assert.equal(m.kpis.bottleneckWorkload, null);
-    assert.equal(m.kpis.actualOutput, null);
+    assert.equal(m.kpis.standardPaceOutput, null);
     assert.equal(m.kpis.balancingLoss, null);
     assert.equal(m.kpis.predictedOutput, null);
     assertClose(m.kpis.layoutMP, 4);
@@ -325,7 +325,7 @@ describe("Missing, zero and invalid inputs", () => {
     layout.workstations[3] = ws(4, { assign: [ref(3)], supMin: 60, support: [ref(5)] });
     const m = computeLayoutMetrics(layout);
     assert.ok(hasWarning(m.warnings, "ZERO_ALLOCATION", { seq: 3 }));
-    assert.equal(m.kpis.actualOutput, null);
+    assert.equal(m.kpis.standardPaceOutput, null);
   });
   it("invalid SMV ops are excluded from Style SMV and reported", () => {
     const layout = baseLayout();
@@ -334,7 +334,7 @@ describe("Missing, zero and invalid inputs", () => {
     assertClose(m.kpis.styleSmv, 1.4);
     assert.equal(codes(m.warnings).filter((c) => c === "INVALID_SMV").length, 3);
     assert.equal(opBySeq(m, 6).smv, null);
-    assertClose(m.kpis.actualOutput, 200, "invalid ops do not block the line");
+    assertClose(m.kpis.standardPaceOutput, 200, "invalid ops do not block the line");
   });
   it("duplicate sequence numbers keep the first operation", () => {
     const layout = baseLayout();
@@ -350,7 +350,7 @@ describe("Missing, zero and invalid inputs", () => {
     assert.equal(m.kpis.layoutMP, 0);
     assert.equal(m.kpis.pitchTime, null);
     assert.equal(m.kpis.potentialOutput, null);
-    assert.equal(m.kpis.actualOutput, null);
+    assert.equal(m.kpis.standardPaceOutput, null);
     for (const value of Object.values(m.kpis)) {
       if (typeof value === "number") assert.ok(Number.isFinite(value), "no NaN / Infinity in KPIs");
     }
@@ -364,7 +364,7 @@ describe("Missing, zero and invalid inputs", () => {
     assert.equal(m.kpis.ucl, null);
     assert.equal(m.kpis.totalRMan, null);
     assert.equal(opBySeq(m, 1).rMan, null);
-    assertClose(m.kpis.actualOutput, 200);
+    assertClose(m.kpis.standardPaceOutput, 200);
   });
   it("tolerance 100, efficiency 0 and target −5 are rejected with warnings", () => {
     const layout = baseLayout();

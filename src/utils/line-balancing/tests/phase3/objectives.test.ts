@@ -23,7 +23,7 @@ describe("Maximum Production Output — toy (docs/phase-3 §4.1)", () => {
     const k = kpis(a);
     assert.equal(k.layoutMP, 6);
     assertClose(k.bottleneckWorkload, 0.4);
-    assertClose(k.actualOutput, 150);
+    assertClose(k.standardPaceOutput, 150);
     assertClose(k.potentialOutput, 200);
     assertClose(k.balanceEfficiencyPct, 75);
     assert.deepEqual(a.layout?.mergeConfigs?.map((m) => m.wsIds), [[4, 7]]);

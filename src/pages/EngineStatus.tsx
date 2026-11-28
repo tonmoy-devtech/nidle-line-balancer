@@ -12,7 +12,7 @@ const LABELS: Record<keyof typeof ENGINE_SMOKE_EXPECTED, { label: string; unit: 
   pitchTime: { label: "Pitch time (CL)", unit: "min/pc" },
   bottleneckWorkload: { label: "Bottleneck workload", unit: "min/pc" },
   potentialOutput: { label: "Potential output", unit: "pcs/hr" },
-  actualOutput: { label: "Actual output (standard pace)", unit: "pcs/hr" },
+  standardPaceOutput: { label: "Standard-pace output", unit: "pcs/hr" },
   balanceEfficiencyPct: { label: "Balance efficiency", unit: "%" },
   plannedLineEfficiencyPct: { label: "Line efficiency (planned)", unit: "%" },
 };

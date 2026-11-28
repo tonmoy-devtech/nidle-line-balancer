@@ -74,7 +74,7 @@ describe("Business rule Q2 — Potential output uses Layout MP", () => {
     assert.ok(Math.abs((k.potentialOutput ?? 0) - 360 / 1.4) > 1);
   });
   it("potential, actual (standard pace), planned and predicted are distinct fields; no observed output is computed", () => {
-    for (const key of ["potentialOutput", "actualOutput", "plannedOutput", "predictedOutput"] as const) assert.ok(key in k);
+    for (const key of ["potentialOutput", "standardPaceOutput", "plannedOutput", "predictedOutput"] as const) assert.ok(key in k);
     assert.ok(!Object.keys(k).some((key) => key.toLowerCase().includes("observed")));
   });
 });
@@ -144,7 +144,7 @@ describe("Business rule Q4 — Expected NPT %", () => {
   it("effect: predicted = 200 × (1 − 0.08) = 184 at NPT 8 %", () => assertClose(withNpt(8).kpis.predictedOutput, 184));
   it("never deducted twice: actual, planned, balance unchanged; predicted line eff uses predicted output once", () => {
     const k = withNpt(8).kpis;
-    assertClose(k.actualOutput, 200);
+    assertClose(k.standardPaceOutput, 200);
     assertClose(k.plannedOutput, 170);
     assertClose(k.balanceEfficiencyPct, 1400 / 15);
     assertClose(k.predictedLineEfficiencyPct, ((184 * 1.4) / 300) * 100);
@@ -169,7 +169,7 @@ describe("Edge cases — fail safely with meaningful warnings", () => {
     const noStations = computeLayoutMetrics({ ...baseLayout(), workstations: [] }).kpis;
     assert.equal(noStations.layoutMP, 0);
     assert.equal(noStations.potentialOutput, null);
-    assert.equal(noStations.actualOutput, null);
+    assert.equal(noStations.standardPaceOutput, null);
   });
   it("missing operator → unstaffed position, standard performance", () => {
     const layout = baseLayout();
@@ -188,7 +188,7 @@ describe("Edge cases — fail safely with meaningful warnings", () => {
     const m = computeLayoutMetrics(layout);
     assert.ok(hasWarning(m.warnings, "INVALID_AVAILABLE_MINUTES", { wsNo: 1 }));
     assert.ok(hasWarning(m.warnings, "INVALID_ALLOCATION", { seq: 1 }));
-    assert.equal(m.kpis.actualOutput, null);
+    assert.equal(m.kpis.standardPaceOutput, null);
   });
   it("RESOLVED P2: support > available blocks every dependent KPI (no phantom minutes)", () => {
     const layout = baseLayout();
@@ -197,7 +197,7 @@ describe("Edge cases — fail safely with meaningful warnings", () => {
     assert.ok(hasWarning(m.warnings, "SUPPORT_EXCEEDS_AVAILABLE", { wsNo: 6 }));
     assert.ok(hasWarning(m.warnings, "INVALID_ALLOCATION", { seq: 3 }));
     assert.equal(m.kpis.totalAMan, null, "phantom minutes never reach A.MAN");
-    for (const k of ["actualOutput", "balancingLoss", "balanceEfficiencyPct", "plannedOutput", "predictedOutput"] as const) {
+    for (const k of ["standardPaceOutput", "balancingLoss", "balanceEfficiencyPct", "plannedOutput", "predictedOutput"] as const) {
       assert.equal(m.kpis[k], null, k);
     }
   });
@@ -248,7 +248,7 @@ describe("Edge cases — fail safely with meaningful warnings", () => {
     const k = computeLayoutMetrics(layout).kpis;
     assert.equal(k.styleSmv, 0.1 + 0.2, "raw float sum is kept (0.30000000000000004)");
     assertClose(k.styleSmv, 0.3, "within tolerance", 1e-12);
-    assertClose(k.actualOutput, 200, "60 / 0.3", 1e-12);
+    assertClose(k.standardPaceOutput, 200, "60 / 0.3", 1e-12);
   });
   it("decimal precision: a workload exactly on the UCL boundary is 'within' despite float noise", () => {
     const layout = { ...baseLayout(), ob: [op(1, "A", "OVL", 0.308)], workstations: [ws(1, { assign: [ref(1)] })] };
@@ -269,7 +269,7 @@ describe("Edge cases — fail safely with meaningful warnings", () => {
     const dupId = baseLayout();
     dupId.ob = dupId.ob.map((o) => ({ ...o, id: 7 }));
     const m = computeLayoutMetrics(dupId);
-    assertClose(m.kpis.actualOutput, 200);
+    assertClose(m.kpis.standardPaceOutput, 200);
     assert.ok(!m.warnings.some((w) => w.severity === "error"));
   });
   it("identical inputs give identical outputs (10 runs) and input order does not matter", () => {

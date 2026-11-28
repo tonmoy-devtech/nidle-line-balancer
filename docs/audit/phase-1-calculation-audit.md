@@ -1,5 +1,7 @@
 # Phase 1 Calculation Engine: Technical Audit Report
 
+> **N1 (2026-11-28):** the F22 field and function `actualOutput` are now named `standardPaceOutput`. The formula is unchanged (60 ÷ bottleneck workload). In this report, "Actual" / "Actual output" means this standard-pace output. It does **not** mean output observed by IoT, which stays a separate, future measure.
+
 | | |
 |---|---|
 | Project | `nidle-line-balancer` (separate from nidleweb-react, same stack and folder conventions) |
@@ -68,7 +70,7 @@ Tests live in `tests/audit/formulaVerification.test.ts`; test names follow `"F<n
 | F19 | Merged load = Σ(member load × Av) ÷ 60 | workstationMerge › mergedGroupLoad | (0.40×22.5 + 6/19×37.5)/60 | 33/95 | 0.34736842105263155 | 0 | PASS |
 | F20 | Bottleneck = max op workload | layoutMetrics › maxOrNull | S2 max(.30,.275,.25,.35,.30) · S3 0.40 | 7/20 · 2/5 | 0.3499999999999999 · 0.4 | 5.6e-17 | PASS |
 | F21 | Potential = Layout MP × 60 ÷ effective work content | lineBalancingCalculations › potentialOutput | S3 5×60/1.70 · S1 6×60/2.40 | 3000/17 · 150 | 176.47058823529414 · 149.99999999999997 | 1.9e-16 | PASS |
-| F22 | Actual = 60 ÷ bottleneck | › actualOutput | S2 60/0.35 · S3 60/0.40 | 1200/7 · 150 | 171.42857142857147 · 150 | 1.7e-16 | PASS |
+| F22 | Actual = 60 ÷ bottleneck | › standardPaceOutput | S2 60/0.35 · S3 60/0.40 | 1200/7 · 150 | 171.42857142857147 · 150 | 1.7e-16 | PASS |
 | F23 | Loss = Potential − Actual; % = ÷ Potential | › balancingLoss | S2 200 − 1200/7; (200/7)/200 | 200/7 · 100/7 % | 28.571428571428584 · 14.285714285714288 | 3.7e-16 | PASS |
 | F24 | Balance eff = Actual ÷ Potential × 100 | › balanceEfficiency | S3 150/(3000/17) · S2 (1200/7)/200 | 85 · 600/7 | 84.99999999999999 · 85.71428571428571 | 1.7e-16 | PASS |
 | F25 | Planned = Actual × Eff | › plannedOutput | S2 1200/7 × 0.85 · S1 120 × 0.80 | 1020/7 · 96 | 145.71428571428575 · 96 | 2.0e-16 | PASS |
@@ -205,7 +207,7 @@ Both now have dedicated tests ("Gap closure"). The uncovered branches that remai
 | P4 | Low | An empty member of an active merged group held idle minutes with no warning | F16 / F13 | No idle check at unit level | `IDLE_ASSIGN_CAPACITY` warning (severity raised from info to warning everywhere) | "P4: an empty member of an active merged group…" |
 | P5 | Low | Reversing the OB row order changed the loss in the 14th digit | F1, F9, F21–F24 | Float sums depend on order | Ops and section refs are processed in stable sequence order, so results are bit-identical | "identical inputs… input order does not matter" |
 | P6 | Info | `approxEqual` was unused (dead code) | validation | — | Removed | — |
-| N1 | Low (naming) | The KPI field `actualOutput` (standard-pace maximum from the layout) could be confused with **observed** IoT output | F22 | Naming | **Needs your decision** (§10) | — |
+| N1 | Low (naming) | The KPI field `standardPaceOutput` (standard-pace maximum from the layout) could be confused with **observed** IoT output | F22 | Naming | **Needs your decision** (§10) | — |
 
 No approved formula or business rule was changed by any fix.
 
@@ -227,7 +229,7 @@ No approved formula or business rule was changed by any fix.
 
 ## 10. Decisions needed from you
 - **P2: decided** by the mandatory combined minute rule (2026-11-28, §12). Dependent KPIs are `null`; independent KPIs are kept.
-- **N1:** rename the field `actualOutput` to `standardPaceOutput` and label it "Max output (standard pace)", keeping your formula, so it can never be mistaken for IoT-observed output? Recommendation: **yes**.
+- **N1:** rename the field `standardPaceOutput` to `standardPaceOutput` and label it "Max output (standard pace)", keeping your formula, so it can never be mistaken for IoT-observed output? Recommendation: **yes**.
 
 ## 11. Readiness assessment
 

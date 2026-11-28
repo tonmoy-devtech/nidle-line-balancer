@@ -234,12 +234,12 @@ export const FORMULA_CASES: readonly FormulaCase[] = [
     ],
   },
   {
-    id: "F22", name: "Actual output (standard pace)", unit: "pcs/hr", source: "lineBalancingCalculations.ts › actualOutput",
+    id: "F22", name: "Standard-pace output", unit: "pcs/hr", source: "lineBalancingCalculations.ts › standardPaceOutput",
     formula: "60 ÷ bottleneck workload",
     manual: "S2: 60 / 0.35 = 1200/7 = 171.43 · S3: 60 / 0.40 = 150",
     checks: [
-      { label: "S2", expected: "1200/7", engine: r2.m.kpis.actualOutput, oracle: r2.o.actual },
-      { label: "S3", expected: "150", engine: r3.m.kpis.actualOutput, oracle: r3.o.actual },
+      { label: "S2", expected: "1200/7", engine: r2.m.kpis.standardPaceOutput, oracle: r2.o.actual },
+      { label: "S3", expected: "150", engine: r3.m.kpis.standardPaceOutput, oracle: r3.o.actual },
     ],
   },
   {

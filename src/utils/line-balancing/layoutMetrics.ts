@@ -6,7 +6,7 @@
 
 import { allocateWorkstation, type ValidOperation, type WorkstationAllocation } from "./workstationAllocation.ts";
 import {
-  actualOutput,
+  standardPaceOutput,
   allocatedManpower,
   balanceEfficiency,
   balancingLoss,
@@ -448,7 +448,7 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
 
   const effectiveStyleSmv = validOps.reduce((s, o) => s + (o.effectiveWorkContent ?? 0), 0);
   const potential = potentialOutput(layoutMP, effectiveStyleSmv);
-  const actual = actualOutput(bottleneck);
+  const actual = standardPaceOutput(bottleneck);
   const loss = balancingLoss(potential, actual);
   const planned = settings.targetEfficiencyPct === null ? null : plannedOutput(actual, settings.targetEfficiencyPct);
   const predicted = predictedOutput(predictedBottleneck, settings.expectedNptPct);
@@ -475,7 +475,7 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     bottleneckWorkload: bottleneck,
     bottleneckSeqs,
     potentialOutput: potential,
-    actualOutput: actual,
+    standardPaceOutput: actual,
     balancingLoss: loss?.loss ?? null,
     balancingLossPct: loss?.lossPct ?? null,
     balanceEfficiencyPct: balanceEfficiency(potential, actual),

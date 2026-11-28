@@ -71,10 +71,10 @@ for (const style of D.styles) {
     });
     it("produces every output KPI (nothing blocked)", () => {
       const k = result.metrics.kpis;
-      for (const key of ["actualOutput", "potentialOutput", "balanceEfficiencyPct", "plannedOutput", "predictedOutput", "predictedLineEfficiencyPct"] as const) {
+      for (const key of ["standardPaceOutput", "potentialOutput", "balanceEfficiencyPct", "plannedOutput", "predictedOutput", "predictedLineEfficiencyPct"] as const) {
         assert.ok(k[key] !== null && Number.isFinite(k[key]), key);
       }
-      assert.ok((k.actualOutput ?? 0) <= (k.potentialOutput ?? 0) + 1e-9);
+      assert.ok((k.standardPaceOutput ?? 0) <= (k.potentialOutput ?? 0) + 1e-9);
     });
     it("uses real performance data (history and machine-skill sources both appear across styles)", () => {
       const sources = new Set(result.metrics.workstations.flatMap((w) => w.entries.map((e) => e.performance.source)));

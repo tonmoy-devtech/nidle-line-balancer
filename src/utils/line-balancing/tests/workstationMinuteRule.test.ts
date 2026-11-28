@@ -121,7 +121,7 @@ describe("Minute rule — merged workstations", () => {
     const m = merged(null);
     assert.deepEqual(m.minuteViolations, []);
     assert.equal(m.units.find((u) => u.kind === "merged")?.minuteValid, true);
-    assertClose(m.kpis.actualOutput, 200);
+    assertClose(m.kpis.standardPaceOutput, 200);
   });
   it("one member over its Av (36 + 4 = 40 > 36) invalidates the whole group and both members' ops", () => {
     const m = merged(40);
@@ -134,7 +134,7 @@ describe("Minute rule — merged workstations", () => {
     assertClose(v?.excessMinutes, 4);
     assert.equal(opOf(m, 4)?.allocationValid, false, "WS5 shares the operator's hour — blocked too");
     assert.equal(opOf(m, 5)?.allocationValid, false);
-    assert.equal(m.kpis.actualOutput, null);
+    assert.equal(m.kpis.standardPaceOutput, null);
   });
 });
 
@@ -172,7 +172,7 @@ describe("Minute rule — Available Minutes changing after allocation", () => {
   it("same allocation after Av drops to 50 is invalid by 10 and KPIs are blocked", () => {
     const m = withAv(50);
     assertClose(m.minuteViolations[0]?.excessMinutes, 10);
-    assert.equal(m.kpis.actualOutput, null);
+    assert.equal(m.kpis.standardPaceOutput, null);
   });
   it("after Av rises to 70 it is valid with 10 idle minutes reported", () => {
     const m = withAv(70);
@@ -219,14 +219,14 @@ describe("Minute rule — empty and support-only workstations", () => {
     const m = computeLayoutMetrics(layout);
     assert.deepEqual(m.minuteViolations, []);
     assertClose(m.kpis.layoutMP, 5);
-    assertClose(m.kpis.actualOutput, 200);
+    assertClose(m.kpis.standardPaceOutput, 200);
   });
   it("an empty WS with Av 0 is reported but blocks nothing (no allocations)", () => {
     const layout = baseLayout();
     layout.workstations.push(ws(6, { avMin: 0 }));
     const m = computeLayoutMetrics(layout);
     assert.deepEqual(m.minuteViolations[0]?.reasons, ["NO_AVAILABLE_MINUTES"]);
-    assertClose(m.kpis.actualOutput, 200);
+    assertClose(m.kpis.standardPaceOutput, 200);
     assertClose(m.kpis.totalAMan, 5);
   });
   it("a support-only WS giving all 60 minutes is valid", () => {
@@ -248,7 +248,7 @@ describe("Minute rule — dependent KPIs blocked, independent KPIs preserved", (
   const k = m.kpis;
 
   it("blocks bottleneck, outputs, loss, efficiencies and Σ A.MAN", () => {
-    for (const key of ["bottleneckWorkload", "actualOutput", "balancingLoss", "balancingLossPct", "balanceEfficiencyPct",
+    for (const key of ["bottleneckWorkload", "standardPaceOutput", "balancingLoss", "balancingLossPct", "balanceEfficiencyPct",
       "plannedOutput", "plannedLineEfficiencyPct", "predictedBottleneckWorkload", "predictedOutput",
       "predictedLineEfficiencyPct", "totalAMan"] as const) {
       assert.equal(k[key], null, key);

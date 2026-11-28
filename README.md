@@ -99,7 +99,7 @@ src/
 | F19 | Merged group load | Σ (member load × member Av) ÷ 60 | 0.40 (v3 shows 0.80) |
 | F20 | Bottleneck | highest op workload; null if any op is unassigned | 0.30 |
 | F21 | Potential output | Layout MP × 60 ÷ effective work content* | 214.29 |
-| F22 | Actual output | 60 ÷ bottleneck | 200 |
+| F22 | Standard-pace output (`standardPaceOutput`, formerly "actual output") | 60 ÷ bottleneck | 200 |
 | F23 | Balancing loss | Potential − Actual; % = loss ÷ Potential | 14.29 = 6.67 % |
 | F24 | Balance efficiency | Actual ÷ Potential × 100 | 93.33 % |
 | F25 | Planned output | Actual × Eff | 170 |

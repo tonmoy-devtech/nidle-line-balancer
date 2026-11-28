@@ -34,7 +34,7 @@ export const ENGINE_SMOKE_EXPECTED = {
   pitchTime: 0.28,
   bottleneckWorkload: 0.3,
   potentialOutput: 300 / 1.4,
-  actualOutput: 200,
+  standardPaceOutput: 200,
   balanceEfficiencyPct: 1400 / 15,
   plannedLineEfficiencyPct: (238 / 300) * 100,
 } as const;

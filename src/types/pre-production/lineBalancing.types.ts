@@ -375,7 +375,7 @@ export interface LayoutKpis {
   /** F21 */
   potentialOutput: number | null;
   /** F22 */
-  actualOutput: number | null;
+  standardPaceOutput: number | null;
   /** F23 */
   balancingLoss: number | null;
   balancingLossPct: number | null;

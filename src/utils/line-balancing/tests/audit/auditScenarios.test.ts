@@ -40,7 +40,7 @@ for (const scenario of AUDIT_SCENARIOS) {
       assert.equal(k.distinctOperators, o.distinctOperators);
       close(k.bottleneckWorkload, o.bottleneck, "bottleneck");
       close(k.potentialOutput, o.potential, "potential");
-      close(k.actualOutput, o.actual, "actual");
+      close(k.standardPaceOutput, o.actual, "actual");
       close(k.balancingLoss, o.loss, "loss");
       close(k.balancingLossPct, o.lossPct, "lossPct");
       close(k.balanceEfficiencyPct, o.balanceEff, "balanceEff");
@@ -131,8 +131,8 @@ for (const scenario of AUDIT_SCENARIOS) {
     });
 
     it("Actual = 60/bottleneck ≤ Potential; loss % + balance efficiency = 100", () => {
-      near(k.actualOutput, 60 / (k.bottleneckWorkload ?? Number.NaN), "actual");
-      assert.ok((k.actualOutput ?? 0) <= (k.potentialOutput ?? 0) + 1e-9);
+      near(k.standardPaceOutput, 60 / (k.bottleneckWorkload ?? Number.NaN), "actual");
+      assert.ok((k.standardPaceOutput ?? 0) <= (k.potentialOutput ?? 0) + 1e-9);
       near((k.balancingLossPct ?? 0) + (k.balanceEfficiencyPct ?? 0), 100, "sum to 100");
     });
 

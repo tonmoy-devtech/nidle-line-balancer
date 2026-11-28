@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  actualOutput,
+  standardPaceOutput,
   allocatedManpower,
   balanceEfficiency,
   balancingLoss,
@@ -153,7 +153,7 @@ describe("F13–F15 A.MAN, R.MAN, gap", () => {
 
 describe("F21–F24 Potential, Actual, Balancing loss, Balance efficiency", () => {
   it("Potential = 5 × 60 / 1.40 = 214.2857", () => assertClose(potentialOutput(5, 1.4), 300 / 1.4));
-  it("Actual = 60 / 0.30 = 200", () => assertClose(actualOutput(0.3), 200));
+  it("Actual = 60 / 0.30 = 200", () => assertClose(standardPaceOutput(0.3), 200));
   it("Loss = 14.2857 pcs/hr = 6.667 %", () => {
     const loss = balancingLoss(300 / 1.4, 200);
     assertClose(loss?.loss, 300 / 1.4 - 200);
@@ -170,8 +170,8 @@ describe("F21–F24 Potential, Actual, Balancing loss, Balance efficiency", () =
   it("all are null when inputs are missing or zero", () => {
     assert.equal(potentialOutput(0, 1.4), null);
     assert.equal(potentialOutput(5, 0), null);
-    assert.equal(actualOutput(null), null);
-    assert.equal(actualOutput(0), null);
+    assert.equal(standardPaceOutput(null), null);
+    assert.equal(standardPaceOutput(0), null);
     assert.equal(balancingLoss(null, 200), null);
     assert.equal(balancingLoss(214, null), null);
     assert.equal(balanceEfficiency(0, 200), null);
