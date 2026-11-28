@@ -24,6 +24,8 @@ export interface NewDocumentParams {
   lineId: string;
   rules: ProvisionalRules;
   context: EvaluationContextSnapshot;
+  /** Optional text appended to the "created" change-log entry (e.g. resource overrides, Phase 4c D8). */
+  creationNote?: string;
 }
 
 export const styleLabelOf = (style: Pick<StyleRecord, "styleNo" | "item">): string => `${style.styleNo} · ${style.item}`;
@@ -52,7 +54,7 @@ export function newDocument(layout: LayoutInput, origin: LayoutOrigin, p: NewDoc
     rules: structuredClone(p.rules),
     context: structuredClone(p.context),
     manualSmvReviews: [],
-    changeLog: [logEntry(p.at, "created", `Created (${origin.kind === "manual" ? "manual layout" : `origin: ${origin.kind}`}).`, { versionId: origin.sourceVersionId })],
+    changeLog: [logEntry(p.at, "created", `Created (${origin.kind === "manual" ? "manual layout" : `origin: ${origin.kind}`}).${p.creationNote ? ` ${p.creationNote}` : ""}`, { versionId: origin.sourceVersionId })],
     approval: null,
     createdAt: p.at,
     updatedAt: p.at,

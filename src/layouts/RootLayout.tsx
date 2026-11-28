@@ -1,11 +1,12 @@
 // App shell: Sidebar + Header + routed page (nidleweb-react RootLayout pattern).
 // Desktop (> 1024 px): full sidebar, user-collapsible. Tablet (768–1024 px):
 // icon-only sidebar. Phone (< 768 px): sidebar opens as an overlay menu.
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Header from "../components/common/Header.tsx";
 import Sidebar from "../components/common/Sidebar.tsx";
 import { useMode } from "../hooks/useMode.ts";
+import PageLoading from "../components/common/PageLoading.tsx";
 
 const TABLET_MAX = 1024;
 const PHONE_MAX = 767;
@@ -45,7 +46,9 @@ export default function RootLayout() {
           onMenu={() => (mobile ? setMobileOpen(true) : setUserCollapsed((c) => !c))}
         />
         <main className="min-w-0 flex-1 px-4 py-6 md:px-6">
-          <Outlet />
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

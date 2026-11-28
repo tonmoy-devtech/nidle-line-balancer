@@ -1,20 +1,23 @@
 // All routes, nested under RootLayout (nidleweb-react pattern). Paths come from
 // utils/app/navigation.ts so the sidebar, titles and routes never disagree.
+// Pages are lazy-loaded (Phase 4c, D4); RootLayout holds the Suspense boundary.
+import { lazy } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import RootLayout from "./layouts/RootLayout.tsx";
-import Dashboard from "./pages/line-balancing/Dashboard.tsx";
-import LayoutWizard from "./pages/line-balancing/LayoutWizard.tsx";
-import SavedLayouts from "./pages/line-balancing/SavedLayouts.tsx";
-import SuggestResults from "./pages/line-balancing/SuggestResults.tsx";
-import LayoutBoard from "./pages/line-balancing/LayoutBoard.tsx";
-import LayoutAnalytics from "./pages/line-balancing/LayoutAnalytics.tsx";
-import LayoutReview from "./pages/line-balancing/LayoutReview.tsx";
-import RulesSettings from "./pages/line-balancing/RulesSettings.tsx";
-import MasterData from "./pages/line-balancing/MasterData.tsx";
-import EngineStatus from "./pages/EngineStatus.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import RouteError from "./pages/RouteError.tsx";
 import { ROUTES } from "./utils/app/navigation.ts";
+
+const Dashboard = lazy(() => import("./pages/line-balancing/Dashboard.tsx"));
+const LayoutWizard = lazy(() => import("./pages/line-balancing/LayoutWizard.tsx"));
+const SavedLayouts = lazy(() => import("./pages/line-balancing/SavedLayouts.tsx"));
+const SuggestResults = lazy(() => import("./pages/line-balancing/SuggestResults.tsx"));
+const LayoutBoard = lazy(() => import("./pages/line-balancing/LayoutBoard.tsx"));
+const LayoutAnalytics = lazy(() => import("./pages/line-balancing/LayoutAnalytics.tsx"));
+const LayoutReview = lazy(() => import("./pages/line-balancing/LayoutReview.tsx"));
+const RulesSettings = lazy(() => import("./pages/line-balancing/RulesSettings.tsx"));
+const MasterData = lazy(() => import("./pages/line-balancing/MasterData.tsx"));
+const EngineStatus = lazy(() => import("./pages/EngineStatus.tsx"));
 
 export const router = createBrowserRouter([
   {

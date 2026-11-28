@@ -1,0 +1,83 @@
+import { AlertTriangle, ExternalLink, Info } from "lucide-react";
+import * as ui from "../../common/uiClasses.ts";
+import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
+import OptimalityNote, { OptimalityBadge } from "./OptimalityNote.tsx";
+import { formatKpi, formatShare, KPI_DEFINITIONS, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
+import type { MinManpowerTarget } from "../../../utils/line-balancing/suggestPresentation.ts";
+import type { LayoutAlternative } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
+
+interface Props {
+  alt: LayoutAlternative;
+  target: MinManpowerTarget | null;
+  canOpen: boolean;
+  openDisabledReason: string | null;
+  busy: boolean;
+  onOpen: () => void;
+}
+
+/** One AI Suggest alternative. Every number is an engine value, rounded for display only. */
+export default function AlternativeCard({ alt, target, canOpen, openDisabledReason, busy, onOpen }: Props) {
+  const k = alt.evaluation?.metrics.kpis;
+  const rows: { key: KpiKey; value: number | null | undefined; text?: string }[] = k
+    ? [
+        { key: "layoutMP", value: k.layoutMP },
+        { key: "workstations", value: alt.layout?.workstations.length ?? null },
+        { key: "predictedOutput", value: k.predictedOutput },
+        { key: "standardPaceOutput", value: k.standardPaceOutput },
+        { key: "balanceEfficiencyPct", value: k.balanceEfficiencyPct },
+        { key: "predictedLineEfficiencyPct", value: k.predictedLineEfficiencyPct },
+        { key: "minSkillMargin", value: alt.skillFit?.minSkillMargin },
+        { key: "averagePerformance", value: alt.skillFit?.averagePerformance },
+        { key: "historyBackedSharePct", value: null, text: formatShare(alt.skillFit?.historyBackedShare) },
+        { key: "machineUtilizationPct", value: alt.machineUtilizationPct },
+      ]
+    : [];
+  const warnings = alt.evaluation ? alt.evaluation.constraints.warnings.length + alt.evaluation.metrics.warnings.filter((w) => w.severity !== "info").length : 0;
+
+  return (
+    <article className={`${ui.card} flex flex-col`} aria-label={alt.label}>
+      <header className="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+        <h3 className="font-semibold text-gray-900 dark:text-gray-100">{alt.label}</h3>
+        <div className="mt-1"><OptimalityBadge alt={alt} /></div>
+      </header>
+
+      <div className="flex-1 space-y-3 p-4 text-sm">
+        {alt.objective === "minManpower" && target && target.kind !== "none" && (
+          <p className={target.kind === "derived" ? ui.notice.info : "text-xs text-gray-600 dark:text-gray-300"}>
+            <Info size={14} className="mr-1 inline" aria-hidden />
+            Target: <b>{formatKpi("targetOutput", target.value)}</b>
+            {target.kind === "derived"
+              ? <> — derived from Maximum Output's predicted output, <b>not a target you entered</b>. Enter a target in step 3 to use your own.</>
+              : " (entered in step 3)."}
+          </p>
+        )}
+
+        {alt.status !== "ok" ? (
+          <p className={`flex gap-2 ${ui.notice.warn}`}><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> {alt.reason}</p>
+        ) : (
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+            {rows.map((r) => (
+              <div key={r.key} className="min-w-0">
+                <dt className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                  {KPI_DEFINITIONS[r.key].label} {r.key === "machineUtilizationPct" && <ProvisionalBadge title="Machine utilisation is a provisional Phase 3 KPI, not an approved NIDLE formula." />}
+                </dt>
+                <dd className="font-semibold">{r.text ?? formatKpi(r.key, r.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {alt.status === "ok" && <p className="text-xs text-gray-500 dark:text-gray-400">{warnings} engine warning{warnings === 1 ? "" : "s"} · support mode: minutes</p>}
+        <OptimalityNote alt={alt} />
+      </div>
+
+      {alt.status === "ok" && (
+        <footer className="border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+          <button type="button" className={`${ui.buttonPrimary} w-full`} onClick={onOpen} disabled={!canOpen || busy} title={openDisabledReason ?? undefined}>
+            <ExternalLink size={14} aria-hidden /> Open on board
+          </button>
+          {openDisabledReason && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{openDisabledReason}</p>}
+        </footer>
+      )}
+    </article>
+  );
+}

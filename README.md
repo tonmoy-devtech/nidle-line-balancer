@@ -2,7 +2,7 @@
 
 AI-Assisted Automatic Sewing Line Balancing System. **"AI-Assisted" is a product name.** The system uses algorithmic optimization and rule-based explanations. It does **not** use an LLM, machine learning, or any paid or external AI service.
 
-**Status: Phase 4b (layout document, storage, versions, backup) done, awaiting review.** See the status table below.
+**Status: Phase 4c (new-layout wizard and AI Suggest in a Web Worker) done, awaiting review.** See the status table below.
 The audited engine is the single source of truth for both the manual line-layout board and the **AI Suggest** button.
 
 ## Commands
@@ -29,8 +29,9 @@ The Phase 1 technical audit is in [docs/audit/phase-1-calculation-audit.md](docs
 | 2 | Simulated data for 5 styles, precedence, layout constraints, `evaluateLayout` feasibility gate | Done ([report](docs/phase-2/phase-2-data-precedence-constraints.md)) |
 | 3 | Automatic balancing: 3 objectives, exact operator assignment, local search, explanations, comparison, what-if (`src/utils/line-balancing/optimizer/`) | Done ([architecture & results](docs/phase-3/phase-3-architecture.md)) |
 | 4a | App shell: router, sidebar / header, light-dark theme, "Simulated data" badge, placeholder screens, read-only Rules & settings ([plan](docs/phase-4/phase-4-ui-architecture-plan.md)) | Done |
-| 4b | Layout document schema v1 (zod), versioned localStorage repository, migrations, backup export/import with SHA-256, pure layout edits + undo/redo, D9 Manual SMV confirmation, live evaluation, Data & backup panel, browser storage self-test ([scope](docs/phase-4/phase-4b-scope.md), [report](docs/phase-4/phase-4b-report.md)) | Done, awaiting review |
-| 4c–4f | Wizard + AI Suggest, board, what-if & analytics, review & saved layouts | Not started |
+| 4b | Layout document schema v1 (zod), versioned localStorage repository, migrations, backup export/import with SHA-256, pure layout edits + undo/redo, D9 Manual SMV confirmation, live evaluation, Data & backup panel, browser storage self-test ([scope](docs/phase-4/phase-4b-scope.md), [report](docs/phase-4/phase-4b-report.md)) | Done |
+| 4c | 4-step new-layout wizard, AI Suggest in a Web Worker (progress, cancel, stale protection), alternative cards, comparison, explanations, Open on board / manual start into draft v1, code splitting ([scope](docs/phase-4/phase-4c-scope.md), [report](docs/phase-4/phase-4c-report.md)) | Done, awaiting review |
+| 4d–4f | Board, what-if & analytics, review & saved layouts | Not started |
 
 ## Folder structure (same conventions as nidleweb-react)
 
