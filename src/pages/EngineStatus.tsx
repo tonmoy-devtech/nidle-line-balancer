@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Tag } from "primereact/tag";
 import { CheckCircle2, Cpu, XCircle } from "lucide-react";
 import PageHeader from "../components/common/PageHeader.tsx";
+import StorageSelfTestPanel from "../components/line-balancing/StorageSelfTestPanel.tsx";
 import { ROUTES } from "../utils/app/navigation.ts";
 import { computeLayoutMetrics } from "../utils/line-balancing/index.ts";
 import {
@@ -86,6 +87,8 @@ export default function EngineStatus() {
             The line-balancing screens are built in the UI phase.
           </p>
         </section>
+
+        <StorageSelfTestPanel />
     </div>
   );
 }

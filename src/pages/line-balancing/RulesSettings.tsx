@@ -1,7 +1,8 @@
-// Rules & settings (Phase 4a: read-only). Editing per layout, with versioned
-// storage, arrives in Phase 4b.
+// Rules & settings: the provisional rules (read-only defaults; each saved
+// layout version stores its own copy) and, since Phase 4b, Data & backup.
 import { Info } from "lucide-react";
 import PageHeader from "../../components/common/PageHeader.tsx";
+import DataBackupPanel from "../../components/line-balancing/DataBackupPanel.tsx";
 import ProvisionalBadge from "../../components/common/ProvisionalBadge.tsx";
 import { describeDefaultRules, FIXED_PROVISIONAL_ASSUMPTIONS } from "../../utils/app/provisionalRuleCatalog.ts";
 import { ROUTES } from "../../utils/app/navigation.ts";
@@ -16,8 +17,8 @@ export default function RulesSettings() {
         <Info size={18} className="mt-0.5 shrink-0" aria-hidden />
         <p>
           These rules are <b>provisional</b>: they are assumptions awaiting business confirmation, not approved rules.
-          The values shown are the optimizer's defaults. They become editable per layout in Phase 4b, when layouts are saved
-          with versioned storage.
+          The values shown are the optimizer's defaults. Every saved layout version keeps its own copy of the rules it was made
+          with, so its results can be reproduced later; editing them per layout comes with the layout screens.
         </p>
       </div>
 
@@ -64,6 +65,8 @@ export default function RulesSettings() {
           ))}
         </ul>
       </section>
+
+      <DataBackupPanel />
     </>
   );
 }

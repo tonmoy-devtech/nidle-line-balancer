@@ -81,3 +81,10 @@ export const DEFAULT_SETTINGS: LayoutSettings = {
   expectedNptPct: DEFAULT_EXPECTED_NPT_PCT,
   supportMode: "minutes",
 };
+
+/**
+ * Version of the audited engine (formulas F1–F29, rules Q1–Q4, the minute
+ * rule, Phase 2 constraints). Stored with every approval so a later engine
+ * change is visible. Bump it whenever a formula, rule or constraint changes.
+ */
+export const ENGINE_VERSION = "1.0.0";

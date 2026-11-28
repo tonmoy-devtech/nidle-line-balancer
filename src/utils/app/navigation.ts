@@ -27,9 +27,9 @@ export const ROUTES = {
   board: { key: "board", path: "/layouts/:id/board", title: "Layout board", phase: "4d", screen: 7, description: "Manual editing with live KPIs, constraint checks and explanations." },
   analytics: { key: "analytics", path: "/layouts/:id/analytics", title: "KPI & workload analytics", phase: "4e", screen: 11, description: "Control charts, workstation loads, utilisation and skill heat-map." },
   review: { key: "review", path: "/layouts/:id/review", title: "Review & approve", phase: "4f", screen: 12, description: "Feasibility checklist, open warnings and the approval record." },
-  settings: { key: "settings", path: "/settings", title: "Rules & settings", phase: "4a", description: "The provisional business rules the optimizer uses." },
+  settings: { key: "settings", path: "/settings", title: "Rules & settings", phase: "4a", description: "The provisional business rules the optimizer uses, and the backup of layouts saved in this browser." },
   data: { key: "data", path: "/data", title: "Master data", phase: "4c", description: "Read-only styles, operation breakdowns, operators, machines and lines." },
-  engineCheck: { key: "engineCheck", path: "/engine-check", title: "Engine check", phase: "4a", description: "Runs the audited engine in the browser against the specification." },
+  engineCheck: { key: "engineCheck", path: "/engine-check", title: "Engine check", phase: "4a", description: "Runs the audited engine and the layout-storage self-test in this browser." },
 } as const satisfies Record<string, RouteInfo>;
 
 export type RouteKey = keyof typeof ROUTES;
