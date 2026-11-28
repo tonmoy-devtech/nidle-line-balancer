@@ -1,0 +1,624 @@
+// ─── The three optimization objectives ──────────────────────────────────────
+// Method (documented honestly — no global-optimality claim):
+//   • Station layout: station-oriented RPW construction (heuristic) + binary
+//     search on the target cycle + greedy merging, then deterministic
+//     best-improvement local search (shift / extra split / support / unmerge).
+//   • Operator assignment for a fixed station layout: exact bipartite matching.
+//   • Every candidate is materialised and scored by evaluateLayout (the audited
+//     engine + constraints + minute rule); only feasible candidates are kept.
+import { evaluateLayout, type LayoutEvaluation } from "../layoutEvaluation.ts";
+import { minimumManpower } from "../lineBalancingCalculations.ts";
+import { EPSILON, PERCENT } from "../lineBalancingConstants.ts";
+import type { LayoutInput } from "../../../types/pre-production/lineBalancing.types.ts";
+import type {
+  BuildDecision,
+  LayoutAlternative,
+  OptimizationObjective,
+  OptimizerInput,
+  PlanStation,
+  ProvisionalRules,
+  StationPlan,
+} from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
+import { buildStations } from "./stationBuilder.ts";
+import { mergeUnits } from "./stationMerge.ts";
+import {
+  bottleneckAssignment,
+  createAssignmentContext,
+  maximinAssignment,
+  rejectReason,
+  type AssignmentContext,
+  type AssignmentResult,
+} from "./operatorAssignment.ts";
+import { constraintContextFor, materializeLayout } from "./layoutMaterializer.ts";
+import { buildTaskGraph, type TaskGraph, type TaskInfo } from "./taskGraph.ts";
+import { resolveRules } from "./provisionalRules.ts";
+import {
+  CYCLE_SEARCH_ITERATIONS,
+  DEFAULT_MAX_EVALUATIONS,
+  IMPROVEMENT_EPSILON,
+  MIN_MANPOWER_STEP_EVALUATIONS,
+  MULTI_START_STEP,
+  MULTI_START_STEPS,
+  SUPPORT_MINUTE_STEP,
+} from "./optimizerConstants.ts";
+import { machineUtilizationPct, skillFitSummary } from "./layoutSummaries.ts";
+import { explainAlternative } from "./explanations.ts";
+import type { ConstraintContext } from "../layoutConstraints.ts";
+
+export const OBJECTIVE_LABELS: Record<OptimizationObjective, string> = {
+  maxOutput: "Maximum Production Output",
+  minManpower: "Minimum Manpower",
+  bestSkillFit: "Best Skill Fit / Lowest Risk",
+};
+
+export interface OptimizerSession {
+  input: OptimizerInput;
+  rules: ProvisionalRules;
+  graph: TaskGraph;
+  ctx: AssignmentContext;
+  constraintContext: ConstraintContext;
+  maxEvaluations: number;
+  evaluations: number;
+}
+
+export interface Candidate {
+  plan: StationPlan;
+  assignment: AssignmentResult;
+  layout: LayoutInput;
+  evaluation: LayoutEvaluation;
+}
+
+/** Validates the input and prepares the shared structures. */
+export function createSession(input: OptimizerInput): OptimizerSession | { reason: string } {
+  const rules = resolveRules(input.rules);
+  const graph = buildTaskGraph(input.ob, rules.assemblyPartNames, input.helperMachineTypes);
+  const blocking = graph.warnings.filter((w) => w.severity === "error");
+  if (blocking.length > 0) return { reason: `The OB cannot be balanced: ${blocking.map((w) => w.message).join(" ")}` };
+  if (graph.tasks.size === 0) return { reason: "The OB has no operations." };
+  return {
+    input,
+    rules,
+    graph,
+    ctx: createAssignmentContext(graph, input, rules),
+    constraintContext: constraintContextFor(input, rules),
+    maxEvaluations: input.maxEvaluations ?? DEFAULT_MAX_EVALUATIONS,
+    evaluations: 0,
+  };
+}
+
+/** Materialise + evaluate. Assignment defaults to the exact bottleneck assignment. */
+export function realize(session: OptimizerSession, plan: StationPlan, assignment?: AssignmentResult | null): Candidate | null {
+  const a = assignment ?? bottleneckAssignment(session.ctx, plan);
+  if (!a) return null;
+  const layout = materializeLayout(session.input, session.graph, plan, a.assignment);
+  session.evaluations += 1;
+  return { plan, assignment: a, layout, evaluation: evaluateLayout(layout, session.constraintContext) };
+}
+
+/** Build → merge → assign → evaluate at one target cycle. */
+export function attemptAtCycle(
+  session: OptimizerSession,
+  cycle: number,
+  stopAt: number | null,
+): { candidate: Candidate; decisions: BuildDecision[] } | { reason: string } {
+  const built = buildStations(session.graph, cycle, session.rules, session.input.machineInventory);
+  if (!built.ok) return { reason: built.reason };
+  const plan: StationPlan = { cycle, stations: built.stations, units: built.stations.map((_, i) => [i]) };
+  const merged = mergeUnits(session.ctx, plan, cycle, stopAt);
+  plan.units = merged.units;
+  if (stopAt !== null && plan.units.length > stopAt) {
+    return { reason: `At cycle ${cycle.toFixed(3)} the layout needs ${plan.units.length} operators (limit ${stopAt}).` };
+  }
+  const candidate = realize(session, plan);
+  if (!candidate) return { reason: "No qualified, present operator for every station (skill / training / attendance)." };
+  if (!candidate.evaluation.feasible) return { reason: "The generated layout breaks a hard constraint." };
+  return { candidate, decisions: [...built.decisions, ...merged.decisions] };
+}
+
+// ── Plan editing helpers (immutable) ────────────────────────────────────────
+
+const clonePlan = (p: StationPlan): StationPlan => ({
+  cycle: p.cycle,
+  stations: p.stations.map((s) => ({ ...s, tasks: s.tasks.map((t) => ({ ...t })), split: s.split ? { ...s.split } : null, support: s.support ? { ...s.support } : null })),
+  units: p.units.map((u) => [...u]),
+});
+
+function insertStation(p: StationPlan, at: number, station: PlanStation): StationPlan {
+  const next = clonePlan(p);
+  next.stations.splice(at, 0, station);
+  next.units = next.units.map((u) => u.map((i) => (i >= at ? i + 1 : i)));
+  next.units.push([at]);
+  next.units.sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
+  return next;
+}
+
+function removeStation(p: StationPlan, at: number): StationPlan {
+  const next = clonePlan(p);
+  next.stations.splice(at, 1);
+  next.units = next.units
+    .map((u) => u.filter((i) => i !== at).map((i) => (i > at ? i - 1 : i)))
+    .filter((u) => u.length > 0);
+  return next;
+}
+
+function recomputeStation(graph: TaskGraph, st: PlanStation): void {
+  st.load = st.tasks.reduce((s, t) => s + t.share * (graph.tasks.get(t.seq)?.smv ?? 0), 0);
+  if (st.split === null) {
+    const machineTask = st.tasks.map((t) => graph.tasks.get(t.seq)).find((t) => t && !t.isFree);
+    st.machine = machineTask?.mcType ?? null;
+  }
+}
+
+const stationsOf = (p: StationPlan, seq: number): number[] =>
+  p.stations.map((s, i) => (s.tasks.some((t) => t.seq === seq) ? i : -1)).filter((i) => i >= 0);
+const unitIndexOf = (p: StationPlan, stationIndex: number): number => p.units.findIndex((u) => u.includes(stationIndex));
+
+// ── Moves ───────────────────────────────────────────────────────────────────
+
+/** One more parallel station for `seq` (uses a spare operator). */
+function moveExtraSplit(session: OptimizerSession, p: StationPlan, seq: number): StationPlan | null {
+  const task = session.graph.tasks.get(seq) as TaskInfo;
+  const at = stationsOf(p, seq);
+  if (at.length === 0) return null;
+  const first = p.stations[at[0] as number] as PlanStation;
+  if (first.split) {
+    const count = first.split.count + 1;
+    let next = insertStation(p, (at[at.length - 1] as number) + 1, { ...first, tasks: [{ seq, share: 1 / count }], support: null, split: { seq, index: count, count } });
+    for (const i of stationsOf(next, seq)) {
+      const st = next.stations[i] as PlanStation;
+      st.tasks = [{ seq, share: 1 / count }];
+      st.load = task.smv / count;
+      st.split = { seq, index: (st.split?.index ?? 1), count };
+    }
+    next = clonePlan(next);
+    return next;
+  }
+  if (at.length !== 1) return null;
+  const idx = at[0] as number;
+  const st = p.stations[idx] as PlanStation;
+  if (st.tasks.length === 1 && p.units[unitIndexOf(p, idx)]?.length === 1 && st.support === null) {
+    const next = clonePlan(p);
+    next.stations[idx] = { machine: task.isFree ? null : task.mcType, tasks: [{ seq, share: 0.5 }], load: task.smv / 2, split: { seq, index: 1, count: 2 }, support: null };
+    return insertStation(next, idx + 1, { machine: task.isFree ? null : task.mcType, tasks: [{ seq, share: 0.5 }], load: task.smv / 2, split: { seq, index: 2, count: 2 }, support: null });
+  }
+  return moveIsolate(session, p, seq);
+}
+
+/**
+ * Isolate an op from a shared (unsplit) station onto its own new station: before
+ * the shared station when none of its predecessors is there, after it when none
+ * of its successors is there (keeps precedence), otherwise not possible.
+ */
+function moveIsolate(session: OptimizerSession, p: StationPlan, seq: number): StationPlan | null {
+  const task = session.graph.tasks.get(seq) as TaskInfo;
+  const at = stationsOf(p, seq);
+  if (at.length !== 1) return null;
+  const idx = at[0] as number;
+  const st = p.stations[idx] as PlanStation;
+  if (st.split || st.support || st.tasks.length < 2) return null;
+  const sharedSeqs = new Set(st.tasks.map((t) => t.seq));
+  const predHere = task.preds.some((x) => sharedSeqs.has(x));
+  const succHere = task.succs.some((x) => sharedSeqs.has(x));
+  if (predHere && succHere) return null;
+  const next = clonePlan(p);
+  const shared = next.stations[idx] as PlanStation;
+  shared.tasks = shared.tasks.filter((t) => t.seq !== seq);
+  recomputeStation(session.graph, shared);
+  return insertStation(next, predHere ? idx + 1 : idx, { machine: task.isFree ? null : task.mcType, tasks: [{ seq, share: 1 }], load: task.smv, split: null, support: null });
+}
+
+/** Move a whole (unsplit) task to a neighbouring unsplit station. */
+function moveShift(session: OptimizerSession, p: StationPlan, seq: number, from: number, to: number): StationPlan | null {
+  const task = session.graph.tasks.get(seq) as TaskInfo;
+  const src = p.stations[from];
+  const dst = p.stations[to];
+  if (!src || !dst || src.split || dst.split || dst.support || src.support) return null;
+  if (!task.isFree && dst.machine !== null && dst.machine !== task.mcType) return null;
+  const dstTasks = dst.tasks.map((t) => session.graph.tasks.get(t.seq) as TaskInfo);
+  if (dstTasks.length + 1 > session.rules.maxOperationsPerWorkstation) return null;
+  if (new Set([...dstTasks, task].map((t) => t.part).filter((x) => x !== "")).size > session.rules.maxPartsPerWorkstation) return null;
+  let next = clonePlan(p);
+  const s = next.stations[from] as PlanStation;
+  const d = next.stations[to] as PlanStation;
+  s.tasks = s.tasks.filter((t) => t.seq !== seq);
+  d.tasks.push({ seq, share: 1 });
+  recomputeStation(session.graph, s);
+  recomputeStation(session.graph, d);
+  if (s.tasks.length === 0) next = removeStation(next, from);
+  return next;
+}
+
+/** Station `donor` gives support minutes to the (dedicated) stations of `seq`. */
+function moveSupport(session: OptimizerSession, p: StationPlan, seq: number, donor: number): StationPlan | null {
+  const task = session.graph.tasks.get(seq) as TaskInfo;
+  const own = stationsOf(p, seq);
+  const d = p.stations[donor];
+  if (!d || own.includes(donor) || d.split || d.support || p.units[unitIndexOf(p, donor)]?.length !== 1) return null;
+  if (own.some((i) => (p.stations[i]?.tasks.length ?? 0) !== 1)) return null; // receiving stations must be dedicated
+  if (!task.isFree && d.machine !== task.mcType) return null;
+  const donorTasks = d.tasks.map((t) => session.graph.tasks.get(t.seq) as TaskInfo);
+  if (donorTasks.length + 1 > session.rules.maxOperationsPerWorkstation) return null;
+  if (new Set([...donorTasks, task].map((t) => t.part).filter((x) => x !== "")).size > session.rules.maxPartsPerWorkstation) return null;
+  // Equalise: smv / (60k + sup) = S / (60 − sup)  ⇒  sup = 60 (smv − k S) / (smv + S)
+  const k = own.length;
+  const raw = (60 * (task.smv - k * d.load)) / (task.smv + d.load);
+  const minutes = Math.floor(raw / SUPPORT_MINUTE_STEP) * SUPPORT_MINUTE_STEP;
+  if (!(minutes > 0) || minutes >= 60) return null;
+  const next = clonePlan(p);
+  (next.stations[donor] as PlanStation).support = { seq, minutes: Math.round(minutes * 10) / 10 };
+  return next;
+}
+
+/**
+ * Re-merge: split the merged unit `unitIndex` back into single stations and
+ * merge the lightest OTHER qualifying pair instead (operator count unchanged).
+ */
+function moveRemerge(session: OptimizerSession, p: StationPlan, unitIndex: number, cycle: number): StationPlan | null {
+  const unit = p.units[unitIndex];
+  if (!unit || unit.length < 2) return null;
+  const freed = new Set(unit);
+  const singles = p.units.filter((_, i) => i !== unitIndex);
+  const pool = [...singles, ...unit.map((i) => [i])];
+  const mergeable = (u: number[]) => u.every((i) => p.stations[i]?.split === null && p.stations[i]?.support === null);
+  let best: { a: number; b: number; load: number } | null = null;
+  for (let a = 0; a < pool.length; a++) {
+    for (let b = a + 1; b < pool.length; b++) {
+      const ua = pool[a] as number[];
+      const ub = pool[b] as number[];
+      if (ua.every((i) => freed.has(i)) && ub.every((i) => freed.has(i))) continue; // would rebuild the same unit
+      if (!mergeable(ua) || !mergeable(ub)) continue;
+      const load = [...ua, ...ub].reduce((s, i) => s + (p.stations[i]?.load ?? 0), 0);
+      if (load > cycle + EPSILON || (best && load >= best.load - EPSILON)) continue;
+      const probe: StationPlan = { ...p, units: [[...ua, ...ub]] };
+      if (!canStaffUnit(session, probe, [...ua, ...ub])) continue;
+      best = { a, b, load };
+    }
+  }
+  if (!best) return null;
+  const next = clonePlan(p);
+  const merged = [...(pool[best.a] as number[]), ...(pool[best.b] as number[])].sort((x, y) => x - y);
+  next.units = [...pool.filter((_, i) => i !== best.a && i !== best.b).map((u) => [...u]), merged];
+  next.units.sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0));
+  return next;
+}
+
+function canStaffUnit(session: OptimizerSession, plan: StationPlan, unit: number[]): boolean {
+  return session.input.operators.some((op) => rejectReason(session.ctx, plan, unit, op) === null);
+}
+
+function moveUnmerge(p: StationPlan, unitIndex: number): StationPlan | null {
+  const unit = p.units[unitIndex];
+  if (!unit || unit.length < 2) return null;
+  const next = clonePlan(p);
+  next.units.splice(unitIndex, 1, ...unit.map((i) => [i]));
+  next.units.sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
+  return next;
+}
+
+/** Absorb a single-station unit's tasks into other stations with spare cycle (Min Manpower). */
+function moveAbsorb(session: OptimizerSession, p: StationPlan, unitIndex: number, cycle: number): StationPlan | null {
+  const unit = p.units[unitIndex];
+  if (!unit || unit.length !== 1) return null;
+  const idx = unit[0] as number;
+  const src = p.stations[idx];
+  if (!src || src.split || src.support) return null;
+  let next = clonePlan(p);
+  for (const t of src.tasks) {
+    const task = session.graph.tasks.get(t.seq) as TaskInfo;
+    let placed = false;
+    for (let j = 0; j < next.stations.length && !placed; j++) {
+      if (j === idx) continue;
+      const d = next.stations[j] as PlanStation;
+      if (d.split || d.support) continue;
+      if (!task.isFree && d.machine !== null && d.machine !== task.mcType) continue;
+      const dUnit = next.units[unitIndexOf(next, j)] ?? [j];
+      const unitLoadNow = dUnit.reduce((s, i) => s + (next.stations[i]?.load ?? 0), 0);
+      if (unitLoadNow + task.smv > cycle + EPSILON) continue;
+      const dTasks = d.tasks.map((x) => session.graph.tasks.get(x.seq) as TaskInfo);
+      if (dTasks.length + 1 > session.rules.maxOperationsPerWorkstation) continue;
+      if (new Set([...dTasks, task].map((x) => x.part).filter((x) => x !== "")).size > session.rules.maxPartsPerWorkstation) continue;
+      d.tasks.push({ seq: t.seq, share: 1 });
+      recomputeStation(session.graph, d);
+      placed = true;
+    }
+    if (!placed) return null;
+  }
+  (next.stations[idx] as PlanStation).tasks = [];
+  next = removeStation(next, idx);
+  return next;
+}
+
+// ── Local search ────────────────────────────────────────────────────────────
+
+const predicted = (c: Candidate) => c.evaluation.metrics.kpis.predictedOutput ?? 0;
+
+function betterForMaxOutput(a: Candidate, b: Candidate): boolean {
+  const ka = a.evaluation.metrics.kpis;
+  const kb = b.evaluation.metrics.kpis;
+  if (predicted(a) > predicted(b) + IMPROVEMENT_EPSILON) return true;
+  if (predicted(a) < predicted(b) - IMPROVEMENT_EPSILON) return false;
+  return (ka.balanceEfficiencyPct ?? 0) > (kb.balanceEfficiencyPct ?? 0) + IMPROVEMENT_EPSILON;
+}
+
+function predictedBottleneckSeq(c: Candidate): number | null {
+  let best: { seq: number; w: number } | null = null;
+  for (const op of c.evaluation.metrics.operations) {
+    if (op.predictedWorkload === null) continue;
+    if (!best || op.predictedWorkload > best.w + EPSILON) best = { seq: op.seq, w: op.predictedWorkload };
+  }
+  return best?.seq ?? null;
+}
+
+function improveMaxOutput(
+  session: OptimizerSession,
+  start: Candidate,
+  maxUnits: number,
+  decisions: BuildDecision[],
+  budget: number,
+): { best: Candidate; accepted: number } {
+  let best = start;
+  let accepted = 0;
+  const stopAt = Math.min(session.maxEvaluations, session.evaluations + budget);
+  while (session.evaluations < stopAt) {
+    const seq = predictedBottleneckSeq(best);
+    if (seq === null) break;
+    const p = best.plan;
+    const moves: { plan: StationPlan | null; decision: BuildDecision }[] = [];
+    if (p.units.length < maxUnits) {
+      moves.push({ plan: moveExtraSplit(session, p, seq), decision: { kind: "extraSplit", seq, detail: "spare operator added to the bottleneck operation" } });
+      // Isolate any other operation sharing the bottleneck station onto a spare operator.
+      for (const i of stationsOf(p, seq)) {
+        for (const t of (p.stations[i] as PlanStation).tasks) {
+          if (t.seq === seq) continue;
+          moves.push({ plan: moveIsolate(session, p, t.seq), decision: { kind: "extraSplit", seq: t.seq, detail: `moved off the bottleneck station WS${i + 1} onto a spare operator` } });
+        }
+      }
+      p.units.forEach((u, ui) => {
+        if (u.length > 1 && u.some((i) => p.stations[i]?.tasks.some((t) => t.seq === seq))) {
+          moves.push({ plan: moveUnmerge(p, ui), decision: { kind: "merged", seq, detail: "unmerged to give the bottleneck its own operator" } });
+        }
+      });
+    }
+    p.units.forEach((u, ui) => {
+      if (u.length > 1 && u.some((i) => p.stations[i]?.tasks.some((t) => t.seq === seq))) {
+        moves.push({ plan: moveRemerge(session, p, ui, p.cycle), decision: { kind: "merged", seq, detail: "bottleneck unit unmerged; a lighter pair merged instead" } });
+      }
+    });
+    for (const i of stationsOf(p, seq)) {
+      const st = p.stations[i] as PlanStation;
+      for (const t of st.tasks) {
+        for (const to of [i - 1, i + 1]) {
+          moves.push({ plan: moveShift(session, p, t.seq, i, to), decision: { kind: "shift", seq: t.seq, stationIndex: to, detail: `moved from WS${i + 1} to WS${to + 1}` } });
+        }
+      }
+    }
+    const donors = p.stations.map((_, i) => i).sort((a, b) => (p.stations[a]?.load ?? 0) - (p.stations[b]?.load ?? 0)).slice(0, 5);
+    for (const donor of donors) {
+      moves.push({ plan: moveSupport(session, p, seq, donor), decision: { kind: "support", seq, stationIndex: donor, detail: `WS${donor + 1} supports the bottleneck` } });
+    }
+
+    let winner: { c: Candidate; decision: BuildDecision } | null = null;
+    for (const m of moves) {
+      if (!m.plan || session.evaluations >= stopAt) continue;
+      if (m.plan.units.length > maxUnits) continue;
+      const c = realize(session, m.plan);
+      if (!c || !c.evaluation.feasible) continue;
+      if (betterForMaxOutput(c, winner?.c ?? best)) winner = { c, decision: m.decision };
+    }
+    if (!winner) break;
+    best = winner.c;
+    accepted += 1;
+    decisions.push(winner.decision);
+  }
+  return { best, accepted };
+}
+
+// ── Alternatives ────────────────────────────────────────────────────────────
+
+function infeasible(objective: OptimizationObjective, reason: string, session?: OptimizerSession): LayoutAlternative {
+  return {
+    objective, label: OBJECTIVE_LABELS[objective], status: "infeasible", reason,
+    plan: null, assignment: null, layout: null, evaluation: null,
+    optimality: { method: "—", provenOptimal: false, lowerBound: null, note: reason },
+    skillFit: null, machineUtilizationPct: null, explanations: [], decisions: [],
+    stats: { evaluations: session?.evaluations ?? 0, movesAccepted: 0 },
+  };
+}
+
+function finish(
+  session: OptimizerSession,
+  objective: OptimizationObjective,
+  c: Candidate,
+  decisions: BuildDecision[],
+  optimality: LayoutAlternative["optimality"],
+  accepted: number,
+): LayoutAlternative {
+  // Final guard: a generated layout must never break a hard constraint.
+  if (!c.evaluation.feasible) return infeasible(objective, "Internal guard: candidate is not feasible.", session);
+  const alt: LayoutAlternative = {
+    objective, label: OBJECTIVE_LABELS[objective], status: "ok", reason: null,
+    plan: c.plan, assignment: c.assignment.assignment, layout: c.layout, evaluation: c.evaluation,
+    optimality,
+    skillFit: skillFitSummary(session.input, session.rules, c.layout, c.evaluation),
+    machineUtilizationPct: machineUtilizationPct(session.input, c.evaluation),
+    explanations: [], decisions,
+    stats: { evaluations: session.evaluations, movesAccepted: accepted },
+  };
+  alt.explanations = explainAlternative(session, alt);
+  return alt;
+}
+
+/** Maximum Production Output with N = Planned MP operators (capped by present operators). */
+export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
+  const objective: OptimizationObjective = "maxOutput";
+  const session = createSession(input);
+  if ("reason" in session) return infeasible(objective, session.reason);
+  const present = input.operators.filter((o) => o.present).length;
+  const n = Math.min(Math.floor(input.settings.plannedMP), present);
+  if (!(n >= 1)) return infeasible(objective, "Planned MP must be at least 1 and operators must be present.", session);
+
+  const smv = session.graph.styleSmv;
+  let lo = smv / n;
+  let hi = smv;
+  let best = attemptAtCycle(session, hi, n);
+  if ("reason" in best) return infeasible(objective, `No feasible layout with ${n} operators: ${best.reason}`, session);
+  for (let i = 0; i < CYCLE_SEARCH_ITERATIONS && hi - lo > EPSILON; i++) {
+    const mid = (lo + hi) / 2;
+    const attempt = attemptAtCycle(session, mid, n);
+    if ("candidate" in attempt) {
+      hi = mid;
+      best = attempt;
+    } else {
+      lo = mid;
+    }
+  }
+  // Multi-start: the search minimises the STANDARD cycle, but the objective is
+  // PREDICTED output (operators differ). Slightly larger cycles can merge or
+  // split differently and suit the available operators better, so a few are
+  // tried and each is improved by local search; the best feasible result wins.
+  const starts: { candidate: Candidate; decisions: BuildDecision[] }[] = [best];
+  for (let i = 1; i <= MULTI_START_STEPS; i++) {
+    const attempt = attemptAtCycle(session, hi * (1 + MULTI_START_STEP * i), n);
+    if ("candidate" in attempt) starts.push(attempt);
+  }
+  const budget = Math.floor((session.maxEvaluations - session.evaluations) / starts.length);
+  let improved: Candidate | null = null;
+  let decisions: BuildDecision[] = [];
+  let accepted = 0;
+  for (const start of starts) {
+    const log = [...start.decisions];
+    const result = improveMaxOutput(session, start.candidate, n, log, budget);
+    if (!improved || betterForMaxOutput(result.best, improved)) {
+      improved = result.best;
+      decisions = log;
+      accepted = result.accepted;
+    }
+  }
+  if (!improved) return infeasible(objective, "No feasible layout found.", session);
+  const lowerCycle = smv / n;
+  const bottleneck = improved.evaluation.metrics.kpis.bottleneckWorkload ?? Number.POSITIVE_INFINITY;
+  return finish(session, objective, improved, decisions, {
+    method: "Heuristic: RPW station construction + binary search on cycle + greedy merging + exact bottleneck operator assignment + best-improvement local search.",
+    provenOptimal: Math.abs(bottleneck - lowerCycle) <= EPSILON,
+    lowerBound: (n * 60) / smv,
+    note: `Standard-pace output can never exceed ${((n * 60) / smv).toFixed(2)} pcs/hr with ${n} operators (potential output). Not proven optimal unless it reaches that bound.`,
+  }, accepted);
+}
+
+/** Minimum Manpower that still meets the target output (planned output at target efficiency). */
+export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlternative): LayoutAlternative {
+  const objective: OptimizationObjective = "minManpower";
+  const session = createSession(input);
+  if ("reason" in session) return infeasible(objective, session.reason);
+  const effPct = input.settings.targetEfficiencyPct;
+  const target = input.settings.targetOutputPerHour ?? reference?.evaluation?.metrics.kpis.plannedOutput ?? null;
+  if (target === null || !(target > 0)) return infeasible(objective, "Set a target output (or generate Max Output first).", session);
+  if (!(effPct > 0 && effPct <= PERCENT)) return infeasible(objective, "Target efficiency must be between 0 and 100 %.", session);
+
+  const cycle = (60 * (effPct / PERCENT)) / target;
+  const meets = (c: Candidate) => (c.evaluation.metrics.kpis.plannedOutput ?? 0) >= target - 1e-9;
+  const lb = minimumManpower(session.graph.styleSmv, target, effPct);
+
+  // 1) Direct construction at C = 60 × Eff ÷ target with maximal merging.
+  const attempt = attemptAtCycle(session, cycle, null);
+  let best: Candidate | null = "candidate" in attempt && meets(attempt.candidate) ? attempt.candidate : null;
+  let decisions: BuildDecision[] = "candidate" in attempt ? [...attempt.decisions] : [];
+  let accepted = 0;
+  let method = "RPW construction at C = 60 × Eff ÷ target + maximal merging + exact bottleneck assignment + absorb local search";
+
+  // 2) SALBP-1 via repeated SALBP-2: Max Output with N = lower bound, +1, … — the
+  //    first N whose planned output meets the target. Uses split / support / merge
+  //    moves the direct construction cannot, so it can need fewer machines or operators.
+  const present = input.operators.filter((o) => o.present).length;
+  const upper = best ? best.evaluation.metrics.kpis.layoutMP - 1 : present;
+  for (let n = Math.max(1, lb ?? 1); n <= upper; n++) {
+    const alt = optimizeMaxOutput({ ...input, settings: { ...input.settings, plannedMP: n }, maxEvaluations: MIN_MANPOWER_STEP_EVALUATIONS });
+    session.evaluations += alt.stats.evaluations;
+    if (alt.status === "ok" && alt.plan && alt.assignment && alt.layout && alt.evaluation && (alt.evaluation.metrics.kpis.plannedOutput ?? 0) >= target - 1e-9) {
+      best = { plan: alt.plan, assignment: { assignment: alt.assignment, maxCycle: 0, minMargin: 0 }, layout: alt.layout, evaluation: alt.evaluation };
+      decisions = [...alt.decisions];
+      accepted = alt.stats.movesAccepted;
+      method = `Maximum Output search repeated for N = ${Math.max(1, lb ?? 1)}…${n} operators (SALBP-1 via SALBP-2); the first N meeting the target is used`;
+      break;
+    }
+  }
+  if (!best) {
+    return infeasible(objective, `Target ${target.toFixed(2)} pcs/hr is not reachable with the present, qualified operators and the line's machines.${"reason" in attempt ? ` (${attempt.reason})` : ""}`, session);
+  }
+
+  let improved = true;
+  while (improved && session.evaluations < session.maxEvaluations) {
+    improved = false;
+    const current: Candidate = best;
+    const order = current.plan.units.map((u, i) => ({ i, load: u.reduce((s, x) => s + (current.plan.stations[x]?.load ?? 0), 0) })).sort((a, b) => a.load - b.load);
+    for (const { i } of order) {
+      const plan = moveAbsorb(session, current.plan, i, cycle);
+      if (!plan) continue;
+      const c = realize(session, plan);
+      if (c && c.evaluation.feasible && meets(c) && c.evaluation.metrics.kpis.layoutMP < current.evaluation.metrics.kpis.layoutMP - EPSILON) {
+        best = c;
+        accepted += 1;
+        decisions.push({ kind: "shift", detail: "absorbed a light station into stations with spare cycle" });
+        improved = true;
+        break;
+      }
+    }
+  }
+  const used = best.evaluation.metrics.kpis.layoutMP;
+  return finish(session, objective, best, decisions, {
+    method: `Heuristic: ${method}.`,
+    provenOptimal: lb !== null && Math.abs(used - lb) <= EPSILON,
+    lowerBound: lb,
+    note: lb === null ? "No lower bound available."
+      : Math.abs(used - lb) <= EPSILON ? `Uses ${used} operators = lower bound F5 (${lb}): proven minimum.`
+        : `Uses ${used} operators; lower bound F5 is ${lb} (gap ${used - lb}). Not proven minimal.`,
+  }, accepted);
+}
+
+/** Best Skill Fit: Max-Output station plan, safest operators within the allowed output loss. */
+export function optimizeBestSkillFit(input: OptimizerInput, reference: LayoutAlternative): LayoutAlternative {
+  const objective: OptimizationObjective = "bestSkillFit";
+  const session = createSession(input);
+  if ("reason" in session) return infeasible(objective, session.reason);
+  if (reference.status !== "ok" || !reference.plan || !reference.evaluation || !reference.assignment) {
+    return infeasible(objective, "Needs a feasible Maximum Output layout as the reference.", session);
+  }
+  const refOutput = reference.evaluation.metrics.kpis.predictedOutput ?? 0;
+  const loss = session.rules.bestFitAllowedOutputLoss;
+  const floor = (1 - loss) * refOutput;
+  const npt = input.settings.expectedNptPct / PERCENT;
+  const cycleBound = floor > 0 ? (60 * (1 - npt)) / floor : Number.POSITIVE_INFINITY;
+
+  const refCandidate = realize(session, reference.plan, bottleneckAssignment(session.ctx, reference.plan));
+  const safer = maximinAssignment(session.ctx, reference.plan, cycleBound);
+  const saferCandidate = safer ? realize(session, reference.plan, safer) : null;
+  const ok = (c: Candidate | null): c is Candidate =>
+    c !== null && c.evaluation.feasible && (c.evaluation.metrics.kpis.predictedOutput ?? 0) >= floor - 1e-9;
+
+  const margin = (c: Candidate) => skillFitSummary(input, session.rules, c.layout, c.evaluation).minSkillMargin ?? Number.POSITIVE_INFINITY;
+  let chosen: Candidate | null = null;
+  let note: string;
+  if (ok(saferCandidate) && (!ok(refCandidate) || margin(saferCandidate) >= margin(refCandidate) - EPSILON)) {
+    chosen = saferCandidate;
+    note = `Maximised the smallest skill margin with predicted output ≥ ${(100 * (1 - loss)).toFixed(0)} % of Maximum Output (${floor.toFixed(2)} pcs/hr).`;
+  } else if (ok(refCandidate)) {
+    chosen = refCandidate;
+    note = "No safer operator assignment exists within the allowed output loss; the Maximum Output assignment is kept.";
+  } else {
+    return infeasible(objective, "No feasible assignment within the allowed output loss.", session);
+  }
+  return finish(session, objective, chosen, [...reference.decisions], {
+    method: "Exact maximin operator assignment (largest smallest skill margin) on the Maximum Output station plan, under a predicted-output floor.",
+    provenOptimal: false,
+    lowerBound: null,
+    note: `${note} The assignment is exact for this station plan; the station plan itself is heuristic.`,
+  }, 0);
+}
+
+/** All three alternatives, generated in dependency order. */
+export function generateAlternatives(input: OptimizerInput): LayoutAlternative[] {
+  const maxOutput = optimizeMaxOutput(input);
+  const minManpower = optimizeMinManpower(input, maxOutput);
+  const bestFit = optimizeBestSkillFit(input, maxOutput);
+  return [maxOutput, minManpower, bestFit];
+}

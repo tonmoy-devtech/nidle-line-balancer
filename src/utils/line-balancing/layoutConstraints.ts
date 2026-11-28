@@ -35,6 +35,8 @@ export interface ConstraintContext {
   /** Operator × machine-type skill. Omit / null = not checked. */
   machineSkills?: readonly MachineSkillRecord[] | null;
   limits?: Partial<ConstraintLimits>;
+  /** PROVISIONAL (Phase 2 assumption 1): assembly-chain part names for precedence inference. */
+  assemblyPartNames?: ReadonlySet<string>;
 }
 
 export interface ConstraintReport {
@@ -54,7 +56,7 @@ export function validateLayoutConstraints(input: LayoutInput, context: Constrain
 
   const opBySeq = new Map<number, OBOperation>();
   for (const op of input.ob ?? []) if (!opBySeq.has(op.seq)) opBySeq.set(op.seq, op);
-  const precedence = buildPrecedenceGraph(input.ob ?? [], warnings);
+  const precedence = buildPrecedenceGraph(input.ob ?? [], warnings, { assemblyPartNames: context.assemblyPartNames });
 
   const workstations = [...(input.workstations ?? [])].sort((a, b) => a.no - b.no);
   const opsOn = (ws: Workstation): OBOperation[] => {

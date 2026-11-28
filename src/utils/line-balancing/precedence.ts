@@ -49,13 +49,26 @@ export function parseDependency(dep: string | null | undefined): ParsedDependenc
   return { seqs: [...new Set(seqs)], invalidTokens };
 }
 
-/** True for assembly-chain parts (and operations without a part). */
-export function isAssemblyPart(partName: string | null | undefined): boolean {
-  const name = (partName ?? "").trim().toUpperCase();
-  return name === "" || ASSEMBLY_PART_NAMES.has(name);
+export interface PrecedenceOptions {
+  /** PROVISIONAL (Phase 2 assumption 1): part names forming the assembly chain. */
+  assemblyPartNames?: ReadonlySet<string>;
 }
 
-export function buildPrecedenceGraph(ob: readonly OBOperation[], warnings: WarningCollector): PrecedenceGraph {
+/** True for assembly-chain parts (and operations without a part). */
+export function isAssemblyPart(
+  partName: string | null | undefined,
+  assemblyPartNames: ReadonlySet<string> = ASSEMBLY_PART_NAMES,
+): boolean {
+  const name = (partName ?? "").trim().toUpperCase();
+  return name === "" || assemblyPartNames.has(name);
+}
+
+export function buildPrecedenceGraph(
+  ob: readonly OBOperation[],
+  warnings: WarningCollector,
+  options: PrecedenceOptions = {},
+): PrecedenceGraph {
+  const assemblyNames = new Set([...(options.assemblyPartNames ?? ASSEMBLY_PART_NAMES)].map((n) => n.trim().toUpperCase()));
   // Unique ops in sequence order (duplicates are reported by computeLayoutMetrics).
   const seen = new Set<number>();
   const ops = [...ob]
@@ -69,7 +82,7 @@ export function buildPrecedenceGraph(ob: readonly OBOperation[], warnings: Warni
   const pendingFeeders = new Map<string, number>(); // feeder part → latest op not yet joined
 
   for (const op of ops) {
-    const assembly = isAssemblyPart(op.part?.partName);
+    const assembly = isAssemblyPart(op.part?.partName, assemblyNames);
     const chain = assembly ? ASSEMBLY_CHAIN : (op.part?.partName ?? "").trim().toUpperCase();
 
     const parsed = parseDependency(op.dep);
