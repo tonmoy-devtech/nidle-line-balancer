@@ -9,8 +9,21 @@
 
 import { EPSILON, MINUTES_PER_HOUR } from "./lineBalancingConstants.ts";
 import { scaleSectionSmv, styleSmv } from "./lineBalancingCalculations.ts";
-import type { OpRef, Role, SupportMode, Workstation } from "../../types/pre-production/lineBalancing.types.ts";
-import { isFiniteNumber, nonNegativeOrNull, positiveOrNull, type WarningCollector } from "./lineBalancingValidation.ts";
+import type {
+  AssignedMinutesSource,
+  MinuteCheck,
+  OpRef,
+  Role,
+  SupportMode,
+  Workstation,
+} from "../../types/pre-production/lineBalancing.types.ts";
+import {
+  checkWorkstationMinutes,
+  isFiniteNumber,
+  nonNegativeOrNull,
+  positiveOrNull,
+  type WarningCollector,
+} from "./lineBalancingValidation.ts";
 
 /** An OB operation whose SMV passed validation (finite, > 0). */
 export interface ValidOperation {
@@ -51,7 +64,13 @@ export interface WorkstationAllocation {
   /** Validated available minutes (0 when invalid). */
   avMin: number;
   supportBudget: number;
+  /** Minutes distributed to the assign section (0 when the explicit value is invalid). */
   assignCapacity: number;
+  /** Assigned minutes as entered (explicit) or derived (Av − support, never negative). */
+  assignedMinutes: number;
+  assignedMinutesSource: AssignedMinutesSource;
+  /** Combined minute rule: Assigned + Support ≤ Available. */
+  minuteCheck: MinuteCheck;
   assignManualSmv: number | null;
   supportManualSmv: number | null;
   entries: RawAllocationEntry[];
@@ -175,12 +194,9 @@ export function allocateWorkstation(
 ): WorkstationAllocation {
   const wsNo = ws.no;
 
-  let avMin = positiveOrNull(ws.avMin);
-  if (avMin === null) {
-    warnings.add("INVALID_AVAILABLE_MINUTES", "error",
-      `WS${wsNo} available minutes (${String(ws.avMin)}) must be greater than 0. The WS gets no capacity.`, { wsNo });
-    avMin = 0;
-  } else if (avMin > MINUTES_PER_HOUR + EPSILON) {
+  // Av ≤ 0 is reported by the combined minute check below (NO_AVAILABLE_MINUTES).
+  const avMin = positiveOrNull(ws.avMin) ?? 0;
+  if (avMin > MINUTES_PER_HOUR + EPSILON) {
     warnings.add("AVAILABLE_MINUTES_EXCEED_HOUR", "warning",
       `WS${wsNo} available minutes (${avMin}) exceed ${MINUTES_PER_HOUR} per hour for one position.`, { wsNo });
   }
@@ -229,18 +245,24 @@ export function allocateWorkstation(
     }
   }
 
-  if (supportBudget > avMin + EPSILON) {
-    warnings.add("SUPPORT_EXCEEDS_AVAILABLE", "error",
-      `WS${wsNo} support time (${supportBudget} min) exceeds its available minutes (${avMin}).`, { wsNo });
-  }
+  // ── F8 assigned minutes (explicit or derived) + combined minute rule ──
+  // Explicit assigned minutes (e.g. a saved layout's `assignedMinutes`) are
+  // used exactly as given. Otherwise v3's rule applies: Av − support.
+  const explicit = ws.assignMin !== null && ws.assignMin !== undefined;
+  const assignedMinutes = explicit ? (ws.assignMin as number) : Math.max(0, avMin - supportBudget);
+  const minuteCheck = checkWorkstationMinutes(ws.avMin, assignedMinutes, supportBudget);
+  reportMinuteCheck(wsNo, ws.avMin, assignedMinutes, supportBudget, minuteCheck, warnings);
 
-  // ── F8 assign capacity + F9 assigned allocation ──
-  const assignCapacity = Math.max(0, avMin - supportBudget);
+  const assignCapacity = nonNegativeOrNull(assignedMinutes) ?? 0;
   const totalAssignEff = assign.items.reduce((s, i) => s + i.effectiveSmv, 0);
 
-  if (assign.items.length === 0 && support.items.length > 0 && assignCapacity > EPSILON) {
+  if (minuteCheck.valid && assign.items.length === 0 && assignCapacity > EPSILON) {
     warnings.add("IDLE_ASSIGN_CAPACITY", "warning",
       `WS${wsNo} has ${assignCapacity} assign minutes but no assigned operation. Those minutes are idle.`, { wsNo });
+  } else if (minuteCheck.valid && explicit && minuteCheck.idleMinutes > 0 && assign.items.length > 0) {
+    warnings.add("IDLE_ASSIGN_CAPACITY", "warning",
+      `WS${wsNo}: assigned ${assignedMinutes} + support ${supportBudget} leaves ${minuteCheck.idleMinutes} of ${ws.avMin} available minutes unallocated.`,
+      { wsNo });
   }
 
   const entries: RawAllocationEntry[] = [];
@@ -257,10 +279,51 @@ export function allocateWorkstation(
     avMin,
     supportBudget,
     assignCapacity,
+    assignedMinutes,
+    assignedMinutesSource: explicit ? "explicit" : "derived",
+    minuteCheck,
     assignManualSmv: assign.manualSmv,
     supportManualSmv: support.manualSmv,
     entries,
   };
+}
+
+/** Turns a failed minute check into coded, structured errors (wsNo + excess minutes). */
+function reportMinuteCheck(
+  wsNo: number,
+  available: number,
+  assigned: number,
+  support: number,
+  check: MinuteCheck,
+  warnings: WarningCollector,
+): void {
+  const excess = check.excessMinutes;
+  const detail = `Available ${String(available)}, Assigned ${String(assigned)}, Support ${support} → total ${check.totalMinutes}`;
+  for (const reason of check.reasons) {
+    switch (reason) {
+      case "NO_AVAILABLE_MINUTES":
+        warnings.add("INVALID_AVAILABLE_MINUTES", "error",
+          `WS${wsNo} available minutes (${String(available)}) must be greater than 0. ${detail}.`, { wsNo, excessMinutes: excess });
+        break;
+      case "INVALID_ASSIGNED_MINUTES":
+        warnings.add("INVALID_ASSIGNED_MINUTES", "error",
+          `WS${wsNo} assigned minutes (${String(assigned)}) must be a number ≥ 0.`, { wsNo });
+        break;
+      case "ASSIGNED_EXCEEDS_AVAILABLE":
+        warnings.add("ASSIGNED_EXCEEDS_AVAILABLE", "error",
+          `WS${wsNo} assigned minutes exceed available minutes. ${detail}.`, { wsNo, excessMinutes: excess });
+        break;
+      case "SUPPORT_EXCEEDS_AVAILABLE":
+        warnings.add("SUPPORT_EXCEEDS_AVAILABLE", "error",
+          `WS${wsNo} support minutes exceed available minutes. ${detail}.`, { wsNo, excessMinutes: excess });
+        break;
+      case "COMBINED_EXCEEDS_AVAILABLE":
+        warnings.add("WORKSTATION_MINUTES_EXCEED_AVAILABLE", "error",
+          `WS${wsNo} assigned + support minutes exceed available minutes by ${excess}. ${detail}.`,
+          { wsNo, excessMinutes: excess });
+        break;
+    }
+  }
 }
 
 function makeEntry(

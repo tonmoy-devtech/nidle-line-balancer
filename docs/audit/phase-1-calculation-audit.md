@@ -6,7 +6,7 @@
 | Scope | Calculation engine F1–F29 and business rules Q1–Q4. No UI, no optimizer. |
 | Engine | `src/utils/line-balancing/*` · types `src/types/pre-production/lineBalancing.types.ts` |
 | Method | Hand derivation + an **independent exact-arithmetic oracle** + engine output, compared three ways |
-| Result | **29/29 formulas PASS · 4/4 rules PASS · 275/275 tests pass**. One open business decision (P2). |
+| Result | **29/29 formulas PASS · 4/4 rules PASS · combined minute rule PASS · 317/317 tests pass**. P2 resolved by the combined minute rule (§12). One naming decision open (N1). |
 
 ---
 
@@ -121,7 +121,7 @@ All 29 formulas are dimensionally consistent. Percent inputs are divided by 100 
 | Missing operator | `UNSTAFFED_POSITION`; performance standard 1.0; still counted as a position | PASS |
 | Unavailable operator | `OPERATOR_UNAVAILABLE` (error) | PASS |
 | Zero available minutes | `INVALID_AVAILABLE_MINUTES` + `ZERO_ALLOCATION`; outputs `null` | PASS |
-| Support > available | `SUPPORT_EXCEEDS_AVAILABLE` (error); KPIs still returned | **NEEDS REVIEW (P2)** |
+| Support > available | `SUPPORT_EXCEEDS_AVAILABLE` + `WORKSTATION_MINUTES_EXCEED_AVAILABLE` (errors); dependent KPIs `null` (§12) | PASS (P2 resolved) |
 | M-SMV greater / lower than original | Greater: rejected with a warning. Lower: scaled. | PASS |
 | Several ops in one section | Proportional split (S1 WS6, S3 WS3) | PASS |
 | Merged workstations | One position, one operator, time-weighted load (S3) | PASS |
@@ -178,13 +178,13 @@ Each rule below was checked on all three scenarios (`auditScenarios.test.ts`).
 
 | Item | Result |
 |---|---|
-| Unit tests | **275 total · 275 passed · 0 failed · 0 skipped · 0 todo** (40 suites) |
-| By file | layoutMetrics 47 · lineBalancingCalculations 41 · mergeAndPerformance 15 · workstationAllocation 23 · audit/formulaVerification 57 · audit/auditScenarios 39 · audit/auditEdgeCases 53 |
+| Unit tests | **317 total · 317 passed · 0 failed · 0 skipped · 0 todo** (50 suites), including the §12 addendum; 275 at the time of the original audit |
+| By file | layoutMetrics 47 · lineBalancingCalculations 41 · mergeAndPerformance 15 · workstationAllocation 23 · workstationMinuteRule 42 · audit/formulaVerification 57 · audit/auditScenarios 39 · audit/auditEdgeCases 53 |
 | Formula coverage | **29/29**, each checked three ways |
 | Business-rule coverage | **4/4** |
 | Edge cases | 21 of 22 requested cases (machine compatibility is Phase 2) |
 | Integration scenarios | 3 complete lines × 13 checks |
-| Code coverage (`npm run test:coverage`) | **100 % lines · 95.91 % branches · 99.01 % functions** |
+| Code coverage (`npm run test:coverage`) | **100 % lines · 95.28 % branches · 99.10 % functions** (after §12; 95.91 / 99.01 before) |
 | Type-check | `tsc --noEmit` strict: 0 errors |
 
 **Formulas that had only basic tests before the audit:**
@@ -200,7 +200,7 @@ Both now have dedicated tests ("Gap closure"). The uncovered branches that remai
 | ID | Severity | Problem | Affected | Cause | Fix | Regression test |
 |---|---|---|---|---|---|---|
 | P1 | **High** | Two WS with the same number: the first WS's ops vanished, another op was double-counted (rate 480 instead of 240), and the warnings blamed the wrong things | F9–F22 via `layoutMetrics.ts` | WS number is the identity key for maps and merges, but it was never validated | Reject invalid (non-positive-integer) and duplicate WS numbers with error warnings; the first one wins | "P1: duplicate WS number…", "P1: invalid WS number 0 / −1 / 1.5 / NaN" |
-| P2 | Medium | Support > Av: the error is raised but KPIs are still returned, with phantom minutes (Σ A.MAN 7 > Layout MP 6) | F7, F13, F21–F24 | The engine computes on invalid input instead of withholding results | **Not changed: needs your decision** (§10) | Current behaviour documented in "support minutes greater than available…" |
+| P2 | Medium | Support > Av: the error is raised but KPIs are still returned, with phantom minutes (Σ A.MAN 7 > Layout MP 6) | F7, F13, F21–F24 | The engine computes on invalid input instead of withholding results | **Resolved by the combined minute rule (§12):** allocations on a WS that breaks Assigned + Support ≤ Available no longer feed any dependent KPI | "RESOLVED P2: support > available blocks every dependent KPI" + `workstationMinuteRule.test.ts` |
 | P3 | Medium | `sampleCount` 30.5 was accepted as history | F27 / Q3 | Only non-negative was checked, not whole numbers | Sample count must be an integer ≥ 0 | "REGRESSION P3: fractional sample counts are invalid" |
 | P4 | Low | An empty member of an active merged group held idle minutes with no warning | F16 / F13 | No idle check at unit level | `IDLE_ASSIGN_CAPACITY` warning (severity raised from info to warning everywhere) | "P4: an empty member of an active merged group…" |
 | P5 | Low | Reversing the OB row order changed the loss in the 14th digit | F1, F9, F21–F24 | Float sums depend on order | Ops and section refs are processed in stable sequence order, so results are bit-identical | "identical inputs… input order does not matter" |
@@ -212,7 +212,7 @@ No approved formula or business rule was changed by any fix.
 ---
 
 ## 9. Remaining risks and limitations
-1. **P2 (open):** KPIs are returned alongside `SUPPORT_EXCEEDS_AVAILABLE`. The UI must treat any `severity: "error"` warning as "KPIs not reliable" until you decide.
+1. **P2: resolved** (§12). The UI should still show every `severity: "error"` warning prominently, and must not offer an "AI Suggest" result that has any `minuteViolations`.
 2. **Machine, precedence, inventory and training constraints** are not checked in Phase 1; that is Phase 2. Phase 1 calculates any layout it is given, even one with mismatched machine types.
 3. **Assumptions (README):**
    - machine-skill efficiency is treated as SMV/CT;
@@ -226,10 +226,7 @@ No approved formula or business rule was changed by any fix.
 ---
 
 ## 10. Decisions needed from you
-- **P2:** when support time exceeds available minutes, should the engine
-  - **(a)** keep returning KPIs with the error (current behaviour); or
-  - **(b)** return `null` for Actual, Loss, Balance efficiency and Predicted, the same way it treats an unassigned operation?
-  - Recommendation: **(b)**, because it is consistent with the "no misleading KPIs" principle.
+- **P2: decided** by the mandatory combined minute rule (2026-11-28, §12). Dependent KPIs are `null`; independent KPIs are kept.
 - **N1:** rename the field `actualOutput` to `standardPaceOutput` and label it "Max output (standard pace)", keeping your formula, so it can never be mistaken for IoT-observed output? Recommendation: **yes**.
 
 ## 11. Readiness assessment
@@ -239,6 +236,57 @@ No approved formula or business rule was changed by any fix.
 | All 29 formulas independently verified | ✅ 29/29 PASS |
 | All 4 business rules pass | ✅ 4/4 PASS |
 | No critical or high-severity calculation issue open | ✅ P1 (high) fixed and regression-tested |
-| Open medium / low items | ⚠️ P2 and N1 are business decisions, not calculation errors |
+| Combined minute rule (Assigned + Support ≤ Available) | ✅ enforced centrally, 42 regression tests (§12) |
+| Open medium / low items | ⚠️ N1 only, a naming choice and not a calculation error |
 
-**Recommendation:** the Phase 1 calculation engine is **reliable enough to be the foundation** of the Automatic Line Balancing System. The condition is that P2 is decided first, because the optimizer in Phase 2 must not score layouts using phantom minutes. Phase 2 has **not** been started and waits for your explicit approval.
+**Recommendation:** the Phase 1 calculation engine is **reliable enough to be the foundation** of the Automatic Line Balancing System. P2 is resolved, so Phase 2's optimizer cannot score a layout with phantom minutes: any candidate with `minuteViolations` gets `null` outputs and must be rejected. Phase 2 has **not** been started and waits for your explicit approval.
+
+---
+
+## 12. Addendum (2026-11-28): Combined workstation minute rule
+
+**Rule (mandatory):** Assigned Minutes + Support Minutes ≤ Available Minutes, with Available > 0. Assigned ≤ Available and Support ≤ Available are each checked as well. It applies to standalone and merged workstations, and it is enforced centrally in the engine, not only in the UI.
+
+### 12.1 What nidle-react does today (`src/pages/pre-production/NewLineLayout.tsx`)
+
+| Where | Behaviour | Problem |
+|---|---|---|
+| `saveSupModal` (line 1053) | Av = `Math.max(1, Av)`. Sup > Av is rejected with a toast, **only in Minutes mode**. | Silently raises Av 0 to 1. **PCS mode is not checked**, so pcs × SMV can exceed Av. |
+| Support Setup dialog (1664–1684) | The Av field is capped at 60; Sup is capped at Av while you type. | Values are silently changed. |
+| `onSetSupMin` (1280) | Sup is silently clamped to [0, Av − 1]. | Values are silently changed. |
+| Assigned minutes (`WSCard.tsx:79`, save `useLineLayoutData.ts:405`) | Never entered by the user: always derived as Av − Sup. Saved as Av − supMin even in PCS mode. | Assigned + Support is never checked. Stored `assignedMinutes` can disagree. |
+
+**Reused:** the business intent (Support ≤ Available, Available > 0, merged groups share 60 minutes) and the default derived rule, Assigned = Av − Support.
+
+**Not reused:** silent clamping. The engine reports problems and never changes a value.
+
+### 12.2 Design
+
+| Item | Implementation |
+|---|---|
+| Central check | `checkWorkstationMinutes(available, assigned, support)` in `lineBalancingValidation.ts` returns `{valid, reasons[], totalMinutes, excessMinutes, idleMinutes}`. It uses an EPSILON comparison, so 40.4 + 19.6 is not a false excess. |
+| Assigned minutes | Default: derived as Av − Support, as in v3, so **no approved formula changes**. New optional `Workstation.assignMin` holds an explicit value, such as a saved layout's `assignedMinutes`. It is used exactly as given and reported with `assignedMinutesSource`. |
+| Merged groups | Every member must pass. A failing member invalidates the whole group (`unit.minuteValid = false`), because the members share one operator's hour. If each member's total is within its Av, the group's total is within the group's Av. |
+| Structured errors | `metrics.minuteViolations[]` lists `{wsNo, wsId, unitId, availableMinutes, assignedMinutes, supportMinutes, totalMinutes, excessMinutes, reasons[]}`, with the values exactly as entered. Each reason is also a `severity: "error"` warning carrying `wsNo` and `excessMinutes`: `INVALID_AVAILABLE_MINUTES`, `INVALID_ASSIGNED_MINUTES`, `ASSIGNED_EXCEEDS_AVAILABLE`, `SUPPORT_EXCEEDS_AVAILABLE`, `WORKSTATION_MINUTES_EXCEED_AVAILABLE`. |
+| Dependent KPIs blocked | Any op with an allocation on a failing unit gets `allocationValid = false` and an `INVALID_ALLOCATION` warning; its rate, workload, A.MAN, gap and predicted values are `null`. The following are therefore `null`: bottleneck, actual, loss, balance efficiency, planned output, line efficiencies, predicted output, Σ A.MAN, and the loads of the affected WS and units. A valid WS that shares a blocked op also shows **no** load rather than an understated one. |
+| Independent KPIs kept | Style SMV, CL, UCL/LCL, takt, minimum MP, R.MAN, Σ R.MAN, Layout MP, distinct operators, potential output (positions × standard work content), and every op or WS not touching an invalid allocation. |
+| Empty WS | An empty WS with Av 0 is reported, but it blocks nothing because it has no allocations. |
+| Revalidation | The engine is pure, so every call re-checks the current Av, Assigned and Support values. |
+
+### 12.3 Verification
+
+| Item | Result |
+|---|---|
+| Required table | 60/40/20 ✓ · 60/40/25 ✗ (+5) · 60/65/0 ✗ (+5) · 60/0/65 ✗ (+5) · 60/45/15 ✓ · 60/0/60 ✓ · 0/0/0 ✗ (no Av). Tested twice: as a pure check and through the full engine with structured errors. |
+| Also tested | Decimal minutes (40.4 + 19.6 valid; 40.5 + 19.6 invalid by 0.1; Av 45.5); merged groups (valid 24 + 36; one member over by 4 → whole group blocked); PCS (40 pcs valid; 500 pcs → 75 min, over by 15; explicit 55 + 6 over by 1); Av changes (60 → 50 invalid by 10, → 70 valid with 10 idle; derived: Av 10 with support 15 over by 5); multi-op sections (explicit 50 → 20/30 with 10 idle; 70 → both ops blocked); empty and support-only WS; dependent blocked / independent kept; input not mutated; explicit value = derived value gives bit-identical KPIs. |
+| 29 formulas | Unchanged: 56/56 checks, 0 oracle mismatches, largest error still 8.05 × 10⁻¹⁶ |
+| Q1–Q4 | Unchanged; all business-rule tests pass |
+| Tests | **317 total · 317 passed · 0 failed · 0 skipped** (50 suites). New file `workstationMinuteRule.test.ts`: 42 tests. |
+| Coverage | **100 % lines · 95.28 % branches · 99.10 % functions** |
+| Type-check | `tsc --noEmit` strict: 0 errors |
+
+**Behaviour changes, both intended:**
+- A WS with Av 0 that has operations now reports `INVALID_ALLOCATION` on its ops instead of `ZERO_ALLOCATION`.
+- Σ A.MAN is now `null` (it was 7) when support exceeds Av.
+
+Both tests were updated to the new behaviour.

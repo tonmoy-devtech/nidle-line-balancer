@@ -33,6 +33,7 @@ import type {
   LayoutKpis,
   LayoutMetrics,
   LayoutSettings,
+  MinuteViolation,
   OperationMetrics,
   SupportMode,
   UnitMetrics,
@@ -110,6 +111,8 @@ interface OperationAccumulator {
   assignedWs: Set<number>;
   supportWs: Set<number>;
   entryCount: number;
+  /** At least one allocation sits on a WS that breaks the minute rule. */
+  blocked: boolean;
 }
 
 export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
@@ -190,6 +193,37 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     unitOperator.set(unit.id, distinct[0] ?? null);
   }
 
+  // ── Combined minute rule per unit (Assigned + Support ≤ Available) ───────
+  // Standalone WS: its own check. Merged group: every member must pass; since
+  // each member's total ≤ its Av, the group total ≤ Σ member Av follows. If any
+  // member fails, the whole group is invalid (the members share one
+  // operator's time), and every allocation on it is excluded from dependent
+  // KPIs. Nothing the user entered is modified.
+  const minuteViolations: MinuteViolation[] = [];
+  const unitMinuteValid = new Map<string, boolean>();
+  const blockedWs = new Set<number>();
+  for (const unit of unitDefs) {
+    const members = unit.wsNos.map((no) => allocations.get(no) as WorkstationAllocation);
+    const valid = members.every((m) => m.minuteCheck.valid);
+    unitMinuteValid.set(unit.id, valid);
+    for (const m of members) {
+      if (!m.minuteCheck.valid) {
+        minuteViolations.push({
+          wsNo: m.ws.no,
+          wsId: m.ws.id,
+          unitId: unit.id,
+          availableMinutes: m.ws.avMin,
+          assignedMinutes: m.assignedMinutes,
+          supportMinutes: m.supportBudget,
+          totalMinutes: m.minuteCheck.totalMinutes,
+          excessMinutes: m.minuteCheck.excessMinutes,
+          reasons: m.minuteCheck.reasons,
+        });
+      }
+      if (!valid && m.entries.length > 0) blockedWs.add(m.ws.no);
+    }
+  }
+
   // ── Performance (F27) & per-op accumulation (F11) ────────────────────────
   const lookup = buildPerformanceLookup(input.performance, warnings);
   const acc = new Map<number, OperationAccumulator>();
@@ -206,8 +240,9 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
 
       const a = acc.get(e.seq) ?? {
         assignedMinutes: 0, supportMinutes: 0, rate: 0, predictedRate: 0,
-        assignedWs: new Set<number>(), supportWs: new Set<number>(), entryCount: 0,
+        assignedWs: new Set<number>(), supportWs: new Set<number>(), entryCount: 0, blocked: false,
       };
+      if (blockedWs.has(e.wsNo)) a.blocked = true;
       if (e.role === "assign") {
         a.assignedMinutes += e.allocatedMinutes;
         a.assignedWs.add(e.wsNo);
@@ -236,11 +271,18 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
       return emptyOperation(op.seq, op.operation, op.mcType);
     }
     const allocated = (a?.assignedMinutes ?? 0) + (a?.supportMinutes ?? 0);
-    const rate = a && a.rate > 0 ? a.rate : null;
-    const predictedRate = a && a.predictedRate > 0 ? a.predictedRate : null;
+    // An op with ANY allocation on a WS that breaks the minute rule gets no
+    // flow metrics: its rate would include minutes that do not exist.
+    const blocked = a?.blocked ?? false;
+    const rate = !blocked && a && a.rate > 0 ? a.rate : null;
+    const predictedRate = !blocked && a && a.predictedRate > 0 ? a.predictedRate : null;
     const workload = workloadFromRate(rate);
 
-    if (!a || a.entryCount === 0) {
+    if (blocked) {
+      warnings.add("INVALID_ALLOCATION", "error",
+        `Operation seq ${op.seq} "${op.operation}" is on a workstation that breaks the minute rule (Assigned + Support ≤ Available). Its rate, workload and A.MAN are not calculated.`,
+        { seq: op.seq });
+    } else if (!a || a.entryCount === 0) {
       warnings.add("UNASSIGNED_OPERATION", "error",
         `Operation seq ${op.seq} "${op.operation}" is not assigned to any workstation.`, { seq: op.seq });
     } else if (rate === null) {
@@ -260,7 +302,7 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
         `Operation seq ${op.seq} "${op.operation}" workload ${workload} min is below LCL ${limits?.lcl} min.`, { seq: op.seq });
     }
 
-    const aMan = allocatedManpower(allocated);
+    const aMan = blocked ? null : allocatedManpower(allocated);
     const rMan = requiredManpower(valid.smv, cl);
     return {
       seq: op.seq,
@@ -275,9 +317,10 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
       rate,
       workload,
       effectiveWorkContent: rate === null ? valid.smv : allocated / rate,
+      allocationValid: !blocked,
       aMan,
       rMan,
-      manpowerGap: manpowerGap(aMan, rMan),
+      manpowerGap: aMan === null ? null : manpowerGap(aMan, rMan),
       predictedRate,
       predictedWorkload: workloadFromRate(predictedRate),
       controlStatus: status,
@@ -290,8 +333,11 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     const alloc = allocations.get(ws.no) as WorkstationAllocation;
     const unit = unitByWs.get(ws.no) as UnitDefinition;
     const entries = entriesByWs.get(ws.no) ?? [];
-    const load = weightedLoad(entries, alloc.avMin, (seq) => opMetricsBySeq.get(seq)?.workload ?? null);
-    const predictedLoad = weightedLoad(entries, alloc.avMin, (seq) => opMetricsBySeq.get(seq)?.predictedWorkload ?? null);
+    const blocked = blockedWs.has(ws.no);
+    const load = blocked ? null : weightedLoad(entries, alloc.avMin, (seq) => opMetricsBySeq.get(seq)?.workload ?? null);
+    const predictedLoad = blocked
+      ? null
+      : weightedLoad(entries, alloc.avMin, (seq) => opMetricsBySeq.get(seq)?.predictedWorkload ?? null);
     return {
       id: ws.id,
       no: ws.no,
@@ -301,6 +347,9 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
       avMin: alloc.avMin,
       supportBudget: alloc.supportBudget,
       assignCapacity: alloc.assignCapacity,
+      assignedMinutes: alloc.assignedMinutes,
+      assignedMinutesSource: alloc.assignedMinutesSource,
+      minuteCheck: alloc.minuteCheck,
       assignManualSmv: alloc.assignManualSmv,
       supportManualSmv: alloc.supportManualSmv,
       entries,
@@ -333,12 +382,20 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
         `Merged group WS${u.wsNos.join("+")} has ${availableMinutes} available minutes in total; one operator provides ${MINUTES_PER_HOUR}.`,
         { wsNo: u.wsNos[0] });
     }
-    const load = u.kind === "merged"
-      ? mergedGroupLoad(members.map((m) => ({ load: m.load, avMin: m.avMin })))
-      : (members[0]?.load ?? null);
-    const predictedLoad = u.kind === "merged"
-      ? mergedGroupLoad(members.map((m) => ({ load: m.predictedLoad, avMin: m.avMin })))
-      : (members[0]?.predictedLoad ?? null);
+    // A unit's load is only defined when every member with operations has one.
+    const minuteValid = unitMinuteValid.get(u.id) ?? true;
+    const complete = (pick: (m: WorkstationMetrics) => number | null) =>
+      minuteValid && members.every((m) => m.entries.length === 0 || pick(m) !== null);
+    const load = !complete((m) => m.load)
+      ? null
+      : u.kind === "merged"
+        ? mergedGroupLoad(members.map((m) => ({ load: m.load, avMin: m.avMin })))
+        : (members[0]?.load ?? null);
+    const predictedLoad = !complete((m) => m.predictedLoad)
+      ? null
+      : u.kind === "merged"
+        ? mergedGroupLoad(members.map((m) => ({ load: m.predictedLoad, avMin: m.avMin })))
+        : (members[0]?.predictedLoad ?? null);
     return {
       id: u.id,
       kind: u.kind,
@@ -347,6 +404,7 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
       availableMinutes,
       positions: availableMinutes / MINUTES_PER_HOUR,
       active,
+      minuteValid,
       load,
       predictedLoad,
       controlStatus: controlStatus(load, limits),
@@ -426,13 +484,14 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     predictedBottleneckWorkload: predictedBottleneck,
     predictedOutput: predicted,
     predictedLineEfficiencyPct: lineEfficiency(predicted, styleSmvValue, layoutMP),
-    totalAMan: validOps.reduce((s, o) => s + o.aMan, 0),
+    totalAMan: validOps.some((o) => o.aMan === null) ? null : validOps.reduce((s, o) => s + (o.aMan ?? 0), 0),
     totalRMan: cl === null ? null : validOps.reduce((s, o) => s + (o.rMan ?? 0), 0),
     assignedOperationCount: validOps.filter((o) => o.rate !== null).length,
-    unassignedOperationCount: validOps.filter((o) => o.rate === null).length,
+    unassignedOperationCount: validOps.filter((o) => o.rate === null && o.allocationValid).length,
+    invalidAllocationCount: validOps.filter((o) => !o.allocationValid).length,
   };
 
-  return { operations, workstations: wsMetrics, units, kpis, warnings: warnings.items };
+  return { operations, workstations: wsMetrics, units, kpis, minuteViolations, warnings: warnings.items };
 }
 
 /** Stable ascending sequence order; invalid (NaN) sequences keep their relative order. */
@@ -440,7 +499,11 @@ function bySeq(a: { seq: number }, b: { seq: number }): number {
   return a.seq - b.seq || 0;
 }
 
-/** F18 — Σ (allocated × op workload) ÷ Av. 0 for an empty WS; null when Av ≤ 0. */
+/**
+ * F18 — Σ (allocated × op workload) ÷ Av. 0 for an empty WS; null when Av ≤ 0
+ * or when an op that receives minutes here has no workload (e.g. it is split
+ * onto a WS that breaks the minute rule) — never a silently understated load.
+ */
 function weightedLoad(
   entries: readonly AllocationEntry[],
   avMin: number,
@@ -450,7 +513,11 @@ function weightedLoad(
   let total = 0;
   for (const e of entries) {
     const w = workloadOf(e.seq);
-    if (w !== null) total += e.allocatedMinutes * w;
+    if (w === null) {
+      if (e.allocatedMinutes > EPSILON) return null;
+      continue;
+    }
+    total += e.allocatedMinutes * w;
   }
   return total / avMin;
 }
@@ -472,7 +539,7 @@ function emptyOperation(seq: number, operation: string, mcType: string): Operati
     assignedWsNos: [], supportWsNos: [],
     assignedMinutes: 0, supportMinutes: 0, allocatedMinutes: 0,
     rate: null, workload: null, effectiveWorkContent: null,
-    aMan: 0, rMan: null, manpowerGap: null,
+    allocationValid: true, aMan: 0, rMan: null, manpowerGap: null,
     predictedRate: null, predictedWorkload: null, controlStatus: null,
   };
 }

@@ -65,6 +65,12 @@ export interface Workstation {
   avMin: number;
   /** Support minutes per hour reserved on this WS (Minutes mode). */
   supMin: number;
+  /**
+   * Explicit assigned minutes per hour, e.g. the `assignedMinutes` stored on a
+   * saved NIDLE layout. Omit / null = derived as Av − support (v3 behaviour).
+   * Never modified by the engine; validated by the combined minute rule.
+   */
+  assignMin?: number | null;
   assignOps: OpRef[];
   supportOps: OpRef[];
   groups: { assign: WSGroup[]; support: WSGroup[] };
@@ -159,7 +165,11 @@ export type WarningCode =
   | "INVALID_AVAILABLE_MINUTES"
   | "AVAILABLE_MINUTES_EXCEED_HOUR"
   | "INVALID_SUPPORT_VALUE"
+  | "INVALID_ASSIGNED_MINUTES"
   | "SUPPORT_EXCEEDS_AVAILABLE"
+  | "ASSIGNED_EXCEEDS_AVAILABLE"
+  | "WORKSTATION_MINUTES_EXCEED_AVAILABLE"
+  | "INVALID_ALLOCATION"
   | "SUPPORT_MINUTES_UNUSED"
   | "IDLE_ASSIGN_CAPACITY"
   | "UNASSIGNED_OPERATION"
@@ -190,7 +200,45 @@ export interface EngineWarning {
   seq?: number;
   wsNo?: number;
   operatorId?: string;
+  /** Minutes above the available minutes (combined minute rule). */
+  excessMinutes?: number;
 }
+
+// ── Combined minute rule: Assigned + Support ≤ Available ────────────────────
+
+export type MinuteViolationReason =
+  | "NO_AVAILABLE_MINUTES"
+  | "INVALID_ASSIGNED_MINUTES"
+  | "ASSIGNED_EXCEEDS_AVAILABLE"
+  | "SUPPORT_EXCEEDS_AVAILABLE"
+  | "COMBINED_EXCEEDS_AVAILABLE";
+
+export interface MinuteCheck {
+  valid: boolean;
+  reasons: MinuteViolationReason[];
+  /** Assigned + Support (min/hr). */
+  totalMinutes: number;
+  /** max(0, total − available) (min/hr). */
+  excessMinutes: number;
+  /** max(0, available − total) when valid (min/hr). */
+  idleMinutes: number;
+}
+
+/** One workstation (or merged unit) that breaks the combined minute rule. */
+export interface MinuteViolation {
+  wsNo: number;
+  wsId: string;
+  unitId: string;
+  /** Values exactly as entered / derived — never modified by the engine. */
+  availableMinutes: number;
+  assignedMinutes: number;
+  supportMinutes: number;
+  totalMinutes: number;
+  excessMinutes: number;
+  reasons: MinuteViolationReason[];
+}
+
+export type AssignedMinutesSource = "derived" | "explicit";
 
 // ── Results ─────────────────────────────────────────────────────────────────
 
@@ -230,8 +278,10 @@ export interface OperationMetrics {
   workload: number | null;
   /** Effective work content per piece = Σ allocated ÷ rate (falls back to OB SMV). */
   effectiveWorkContent: number | null;
-  /** F13 */
-  aMan: number;
+  /** False when any of its allocations sits on a WS that breaks the minute rule. */
+  allocationValid: boolean;
+  /** F13 — null when the allocation is invalid. */
+  aMan: number | null;
   /** F14 */
   rMan: number | null;
   /** F15 */
@@ -251,8 +301,13 @@ export interface WorkstationMetrics {
   avMin: number;
   /** F7 */
   supportBudget: number;
-  /** F8 */
+  /** F8 — minutes available to the assign section (explicit or derived). */
   assignCapacity: number;
+  /** Assigned minutes as entered (explicit) or derived (Av − support). */
+  assignedMinutes: number;
+  assignedMinutesSource: AssignedMinutesSource;
+  /** Combined minute rule result for this WS. */
+  minuteCheck: MinuteCheck;
   assignManualSmv: number | null;
   supportManualSmv: number | null;
   entries: AllocationEntry[];
@@ -273,6 +328,8 @@ export interface UnitMetrics {
   positions: number;
   /** Has at least one allocated operation. */
   active: boolean;
+  /** Every member passes the combined minute rule (merged: Σ totals ≤ Σ Av too). */
+  minuteValid: boolean;
   /** F18 (standalone) / F19 (merged). */
   load: number | null;
   predictedLoad: number | null;
@@ -321,10 +378,13 @@ export interface LayoutKpis {
   predictedOutput: number | null;
   /** F26 at predicted output. */
   predictedLineEfficiencyPct: number | null;
-  totalAMan: number;
+  /** null when any operation's allocation is invalid. */
+  totalAMan: number | null;
   totalRMan: number | null;
   assignedOperationCount: number;
   unassignedOperationCount: number;
+  /** Operations excluded because a WS they use breaks the minute rule. */
+  invalidAllocationCount: number;
 }
 
 export interface LayoutMetrics {
@@ -332,5 +392,7 @@ export interface LayoutMetrics {
   workstations: WorkstationMetrics[];
   units: UnitMetrics[];
   kpis: LayoutKpis;
+  /** Structured list of every combined-minute-rule violation. */
+  minuteViolations: MinuteViolation[];
   warnings: EngineWarning[];
 }
