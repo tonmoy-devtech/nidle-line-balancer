@@ -18,6 +18,8 @@ export {
   attemptAtCycle,
   createSession,
   generateAlternatives,
+  meetsTargetOutput,
+  predictedManpowerLowerBound,
   optimizeBestSkillFit,
   optimizeMaxOutput,
   optimizeMinManpower,

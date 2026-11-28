@@ -40,6 +40,7 @@ import {
   MULTI_START_STEP,
   MULTI_START_STEPS,
   SUPPORT_MINUTE_STEP,
+  TARGET_TOLERANCE,
 } from "./optimizerConstants.ts";
 import { machineUtilizationPct, skillFitSummary } from "./layoutSummaries.ts";
 import { explainAlternative } from "./explanations.ts";
@@ -505,45 +506,100 @@ export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
   }, accepted);
 }
 
-/** Minimum Manpower that still meets the target output (planned output at target efficiency). */
+/**
+ * Approved decision (2026-11-28): Minimum Manpower's target is achieved only when
+ * the engine's PREDICTED output — actual operator performance and expected NPT —
+ * is ≥ the target. Planned output (F25) alone never declares success.
+ */
+export function meetsTargetOutput(evaluation: LayoutEvaluation, target: number): boolean {
+  const predicted = evaluation.metrics.kpis.predictedOutput;
+  return evaluation.feasible && predicted !== null && predicted >= target - TARGET_TOLERANCE;
+}
+
+/**
+ * Valid lower bound on operators for PREDICTED output ≥ target.
+ * Every operation i must reach a rate of target ÷ (1 − NPT); with its fastest
+ * qualified, present operator (performance p_max) that costs at least
+ * SMV_i ÷ p_max minutes per piece, and the layout has at most 60 minutes per
+ * operator per hour (minute rule). Hence
+ *   N ≥ ⌈ target × Σ (SMV_i ÷ p_max(i)) ÷ (60 × (1 − NPT)) ⌉.
+ * Returns null when some operation has no qualified, present operator.
+ * (F5 assumes every operator works at Eff %, so it is not a valid bound for
+ * predicted output when operators exceed that; it is reported for reference.)
+ */
+export function predictedManpowerLowerBound(session: OptimizerSession, target: number): number | null {
+  const nptPct = session.input.settings.expectedNptPct;
+  const npt = nptPct >= 0 && nptPct < PERCENT ? nptPct / PERCENT : 0;
+  let work = 0;
+  for (const task of session.graph.tasks.values()) {
+    const unit = [0];
+    const probe: StationPlan = { cycle: 1, stations: [{ machine: task.isFree ? null : task.mcType, tasks: [{ seq: task.seq, share: 1 }], load: task.smv, split: null, support: null }], units: [unit] };
+    let best = 0;
+    for (const op of session.input.operators) {
+      if (rejectReason(session.ctx, probe, unit, op) !== null) continue;
+      best = Math.max(best, session.ctx.performance(op.id, task.seq).performance);
+    }
+    if (!(best > 0)) return null;
+    work += task.smv / best;
+  }
+  return Math.ceil((target * work) / (60 * (1 - npt)) - EPSILON);
+}
+
+/** Minimum Manpower whose PREDICTED output meets the target (approved decision). */
 export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlternative): LayoutAlternative {
   const objective: OptimizationObjective = "minManpower";
   const session = createSession(input);
   if ("reason" in session) return infeasible(objective, session.reason);
   const effPct = input.settings.targetEfficiencyPct;
-  const target = input.settings.targetOutputPerHour ?? reference?.evaluation?.metrics.kpis.plannedOutput ?? null;
+  const target = input.settings.targetOutputPerHour ?? reference?.evaluation?.metrics.kpis.predictedOutput ?? null;
   if (target === null || !(target > 0)) return infeasible(objective, "Set a target output (or generate Max Output first).", session);
   if (!(effPct > 0 && effPct <= PERCENT)) return infeasible(objective, "Target efficiency must be between 0 and 100 %.", session);
 
-  const cycle = (60 * (effPct / PERCENT)) / target;
-  const meets = (c: Candidate) => (c.evaluation.metrics.kpis.plannedOutput ?? 0) >= target - 1e-9;
-  const lb = minimumManpower(session.graph.styleSmv, target, effPct);
+  const meets = (c: Candidate) => meetsTargetOutput(c.evaluation, target);
+  const lb = predictedManpowerLowerBound(session, target);
+  const f5 = minimumManpower(session.graph.styleSmv, target, effPct);
+  if (lb === null) return infeasible(objective, `Target ${target.toFixed(2)} pcs/hr is not achievable: at least one operation has no qualified, present operator.`, session);
+  const nptPct = input.settings.expectedNptPct;
+  const npt = nptPct >= 0 && nptPct < PERCENT ? nptPct / PERCENT : 0;
+  // Standard-pace cycle that would give the target at 100 % performance after NPT.
+  const cycle = (60 * (1 - npt)) / target;
 
-  // 1) Direct construction at C = 60 × Eff ÷ target with maximal merging.
+  // 1) Direct construction at that cycle with maximal merging.
   const attempt = attemptAtCycle(session, cycle, null);
   let best: Candidate | null = "candidate" in attempt && meets(attempt.candidate) ? attempt.candidate : null;
-  let decisions: BuildDecision[] = "candidate" in attempt ? [...attempt.decisions] : [];
+  let decisions: BuildDecision[] = best && "candidate" in attempt ? [...attempt.decisions] : [];
   let accepted = 0;
-  let method = "RPW construction at C = 60 × Eff ÷ target + maximal merging + exact bottleneck assignment + absorb local search";
+  let method = "RPW construction at the standard cycle for the target + maximal merging + exact bottleneck assignment + absorb local search";
+  let bestSeen: { predicted: number; operators: number } | null = null;
+  if ("candidate" in attempt) {
+    bestSeen = { predicted: attempt.candidate.evaluation.metrics.kpis.predictedOutput ?? 0, operators: attempt.candidate.evaluation.metrics.kpis.layoutMP };
+  }
 
-  // 2) SALBP-1 via repeated SALBP-2: Max Output with N = lower bound, +1, … — the
-  //    first N whose planned output meets the target. Uses split / support / merge
-  //    moves the direct construction cannot, so it can need fewer machines or operators.
+  // 2) SALBP-1 via repeated SALBP-2: Max Output (which maximises PREDICTED output)
+  //    for N = lower bound, +1, … — the first N whose predicted output meets the
+  //    target. Stops when extra operators are no longer used (saturation).
   const present = input.operators.filter((o) => o.present).length;
   const upper = best ? best.evaluation.metrics.kpis.layoutMP - 1 : present;
-  for (let n = Math.max(1, lb ?? 1); n <= upper; n++) {
+  for (let n = Math.max(1, lb); n <= upper; n++) {
     const alt = optimizeMaxOutput({ ...input, settings: { ...input.settings, plannedMP: n }, maxEvaluations: MIN_MANPOWER_STEP_EVALUATIONS });
     session.evaluations += alt.stats.evaluations;
-    if (alt.status === "ok" && alt.plan && alt.assignment && alt.layout && alt.evaluation && (alt.evaluation.metrics.kpis.plannedOutput ?? 0) >= target - 1e-9) {
+    if (alt.status !== "ok" || !alt.plan || !alt.assignment || !alt.layout || !alt.evaluation) continue;
+    const predictedHere = alt.evaluation.metrics.kpis.predictedOutput ?? 0;
+    if (!bestSeen || predictedHere > bestSeen.predicted) bestSeen = { predicted: predictedHere, operators: alt.evaluation.metrics.kpis.layoutMP };
+    if (meetsTargetOutput(alt.evaluation, target)) {
       best = { plan: alt.plan, assignment: { assignment: alt.assignment, maxCycle: 0, minMargin: 0 }, layout: alt.layout, evaluation: alt.evaluation };
       decisions = [...alt.decisions];
       accepted = alt.stats.movesAccepted;
-      method = `Maximum Output search repeated for N = ${Math.max(1, lb ?? 1)}…${n} operators (SALBP-1 via SALBP-2); the first N meeting the target is used`;
+      method = `Maximum Output search repeated for N = ${Math.max(1, lb)}…${n} operators (SALBP-1 via SALBP-2); the first N whose predicted output meets the target is used`;
       break;
     }
+    if (alt.evaluation.metrics.kpis.layoutMP < n - EPSILON) break; // more operators would not be used
   }
   if (!best) {
-    return infeasible(objective, `Target ${target.toFixed(2)} pcs/hr is not reachable with the present, qualified operators and the line's machines.${"reason" in attempt ? ` (${attempt.reason})` : ""}`, session);
+    const seen = bestSeen ? ` Best predicted output found: ${bestSeen.predicted.toFixed(2)} pcs/hr with ${bestSeen.operators} operators.` : "";
+    return infeasible(objective,
+      `Target ${target.toFixed(2)} pcs/hr is not achievable with the available resources (present, qualified operators and the line's machines).${seen}`,
+      session);
   }
 
   let improved = true;
@@ -565,13 +621,16 @@ export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlt
     }
   }
   const used = best.evaluation.metrics.kpis.layoutMP;
+  const predictedOut = best.evaluation.metrics.kpis.predictedOutput ?? 0;
+  const proven = Math.abs(used - lb) <= EPSILON;
   return finish(session, objective, best, decisions, {
     method: `Heuristic: ${method}.`,
-    provenOptimal: lb !== null && Math.abs(used - lb) <= EPSILON,
+    provenOptimal: proven,
     lowerBound: lb,
-    note: lb === null ? "No lower bound available."
-      : Math.abs(used - lb) <= EPSILON ? `Uses ${used} operators = lower bound F5 (${lb}): proven minimum.`
-        : `Uses ${used} operators; lower bound F5 is ${lb} (gap ${used - lb}). Not proven minimal.`,
+    note: `Predicted output ${predictedOut.toFixed(2)} ≥ target ${target.toFixed(2)} pcs/hr. ` +
+      (proven ? `Uses ${used} operators = predicted-output lower bound (${lb}): proven minimum.`
+        : `Uses ${used} operators; predicted-output lower bound is ${lb} (gap ${used - lb}). Not proven minimal.`) +
+      ` Approved planning bound F5 at ${effPct} % efficiency = ${f5 ?? "—"} (reference only; not a valid bound when operators exceed that efficiency).`,
   }, accepted);
 }
 

@@ -48,7 +48,9 @@ The members' available minutes are split by SMV, summing to 60. Merges are greed
 
 ### 3.3 Cycle search
 - **SALBP-2 (Max Output / Best Fit):** binary search for the smallest C whose stations, after merging, need ≤ N operators and fit the inventory. N = Planned MP, capped by the number of eligible present operators. It's a heuristic, because station counts are not strictly monotone in C. The search verifies the chosen C, then steps up if operator assignment fails.
-- **SALBP-1 (Min Manpower):** fixed C = 60 × Eff ÷ target, so standard-pace output × Eff ≥ target (approved F22 and F25). Build, then merge to minimise operators.
+- **SALBP-1 (Min Manpower):** a target counts as met only when the engine's **predicted** output is ≥ the target (approved 2026-11-28; `meetsTargetOutput`).
+  - First try: build at the standard cycle C = 60 × (1 − NPT) ÷ target, then merge.
+  - Otherwise: run Max Output for N = predicted lower bound, +1, …, and stop at the first N that meets the target, or when extra operators are no longer used.
 
 ### 3.4 Operator assignment (exact for a fixed station layout)
 - Eligible(operator, unit) requires:
@@ -83,17 +85,18 @@ Each move is materialised, scored by `evaluateLayout`, and kept only if the resu
   - balance efficiency = 75 %.
 - Without merging, 6 operators would only reach C = 0.50 (A + B together), i.e. 120 pcs/hr. **Merging adds +30 pcs/hr here.**
 
-### 4.2 Minimum Manpower (Eff 85 %)
-- **Target 100 pcs/hr:**
-  - C = 60 × 0.85 ÷ 100 = 0.51;
-  - stations: [A + B 0.50], [C 0.50], [D 0.25], [E 0.35], [F 0.20];
-  - merge D + F = 0.45 → **4 operators**;
-  - planned output = 60 ÷ 0.50 × 0.85 = 102 ≥ 100.
-  - F5 lower bound = ⌈1.80 × 100 ÷ (60 × 0.85)⌉ = ⌈3.53⌉ = 4. The result equals the bound, so it's **proven optimal**.
-- **Target 120 pcs/hr:**
-  - C = 0.425 gives 6 operators (B + F merged), and planned output = 127.5;
-  - F5 bound = ⌈4.24⌉ = 5;
-  - so it's reported as "heuristic result 6, lower bound 5, gap 1". The optimizer does not call it optimal.
+### 4.2 Minimum Manpower (approved 2026-11-28: target met only when **predicted** output ≥ target)
+
+**Valid lower bound for predicted output:**
+- N ≥ ⌈target × Σ (SMV ÷ best available performance) ÷ (60 × (1 − NPT))⌉.
+- F5 assumes every operator works at Eff %, so it is shown for reference only.
+- In the toy, every operator works at 100 % and NPT is 0, so predicted output = standard-pace output and the bound is ⌈target × 1.80 ÷ 60⌉.
+
+| Target | What the optimizer does | Operators | Predicted | Lower bound | Status | F5 (reference) |
+|---|---|---|---|---|---|---|
+| 100 | C = 0.60: [A + B], [C], [D], [E + F] | 4 | 109.09 | ⌈3.0⌉ = 3 | gap 1, not proven | 4 |
+| 120 | C = 0.50: [A + B], [C], [D + F merged], [E] | 4 | 120.00 | ⌈3.6⌉ = 4 | **proven minimum** | 5 (*F5 would wrongly say 4 operators can't do it*) |
+| 150 | C = 0.40: B + F merged | 6 | 150.00 | ⌈4.5⌉ = 5 | gap 1, not proven | 6 |
 
 ### 4.3 Best Skill Fit / Lowest Risk
 Two stations: S1 (SNLS 0.30) and S2 (OVL 0.40). Operators:
@@ -169,13 +172,28 @@ Line L01, target 100 pcs/hr, Eff 85 %, NPT 5 %, planned MP = number of operation
 
 **Notes:**
 - None of these is claimed optimal: the station plan is heuristic.
-- The toy example in §4 reproduces exactly: 150 pcs/hr, 4 operators (proven minimum) and 6 operators (gap 1).
-- Jacket Min Manpower needs 26 > 22 because the target of 100 planned pcs/hr is above what 22 operators can reach.
+- The toy example in §4 reproduces exactly: 150 pcs/hr for Max Output; Min Manpower 4 / 4 (proven) / 6 for targets 100 / 120 / 150 (predicted basis, §4.2).
+- The Min Manpower rows in this table were measured with the earlier planned-output rule; see §8.3 for the results under the approved predicted-output rule.
 
-### 8.3 Decisions needed
-1. **Min Manpower target basis.** The target is checked against **planned output** (approved F25: standard output × Eff %). With the actual operators, **predicted** output can be lower: Trouser plans 102 but predicts 87.9. Should Min Manpower require *predicted* output ≥ target instead? That needs your approval; it isn't changed.
-2. **Best Fit allowed output loss:** 5 % is a provisional default.
-3. **Machine utilisation** is a new KPI, labelled provisional.
+### 8.3 Decisions
+1. **Min Manpower target basis: decided 2026-11-28.** The target is met only when **predicted** output ≥ target.
+   - **The old Trouser layout is now rejected:** 19 operators, planned 102.00, predicted 87.89, so `meetsTargetOutput` = false. That is the regression test.
+   - **The new Trouser result is 15 operators,** predicted 107.89 ≥ 100. It needs fewer operators, because these operators work above the 85 % planning efficiency. The bound is 11, so it is reported as a gap of 4, not proven minimal.
+   - **"Proven minimum" now uses the predicted-output lower bound** (§4.2). An unreachable target returns "not achievable with the available resources" plus the best predicted output found. For example, Trouser at 200 → best 116.53 with 22 operators.
+   - **Results at target 100 (L01, NPT 5 %):**
+
+     | Style | Operators | Predicted | Lower bound |
+     |---|---|---|---|
+     | Polo | 12 | 101.9 | 9 |
+     | T-Shirt | 8 | 126.5 | 5 |
+     | Hoodie | 13 | 103.1 | 11 |
+     | Trouser | 15 | 107.9 | 11 |
+     | Jacket | 21 | 100.6 | 15 |
+
+     All are gaps, none proven. These replace the Min Manpower rows in §8.2, which used planned output.
+2. **N1: done.** `actualOutput` is now `standardPaceOutput` everywhere. Observed IoT output stays a separate, future measure.
+3. **Best Fit allowed output loss:** 5 % is a provisional default.
+4. **Machine utilisation** is a new KPI, labelled provisional.
 
 ### 8.4 Known limitations
 - **Split operations get dedicated stations.** A half-operation can't share a station with another operation, because the engine allocates station minutes by SMV share, not by the plan's share.

@@ -42,23 +42,37 @@ describe("Maximum Production Output — toy (docs/phase-3 §4.1)", () => {
   });
 });
 
-describe("Minimum Manpower — toy (docs/phase-3 §4.2)", () => {
+describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4.2)", () => {
+  // All operators at 100 %, NPT 0: predicted = standard pace. Lower bound = ⌈T × 1.80 ÷ 60⌉.
   const withTarget = (t: number) => toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: t } });
-  it("target 100 → 4 operators = F5 lower bound → proven minimum", () => {
+  it("target 100 → 4 operators, predicted 109.09; lower bound 3 → gap 1, not claimed minimal", () => {
     const a = optimizeMinManpower(withTarget(100));
     const k = kpis(a);
     assert.equal(k.layoutMP, 4);
-    assert.ok((k.plannedOutput ?? 0) >= 100);
-    assertClose(k.plannedOutput, 102);
+    assertClose(k.predictedOutput, 60 / 0.55);
+    assert.equal(a.optimality.lowerBound, 3);
+    assert.equal(a.optimality.provenOptimal, false);
+    assert.match(a.optimality.note, /gap 1/);
+  });
+  it("target 120 → 4 operators (D + F merged) = lower bound ⌈3.6⌉ = 4 → proven minimum", () => {
+    const a = optimizeMinManpower(withTarget(120));
+    const k = kpis(a);
+    assert.equal(k.layoutMP, 4);
+    assertClose(k.predictedOutput, 120);
     assert.equal(a.optimality.lowerBound, 4);
     assert.equal(a.optimality.provenOptimal, true);
   });
-  it("target 120 → 6 operators, lower bound 5 → reported as a gap, not optimal", () => {
-    const a = optimizeMinManpower(withTarget(120));
+  it("target 150 → 6 operators, lower bound ⌈4.5⌉ = 5 → gap 1", () => {
+    const a = optimizeMinManpower(withTarget(150));
     assert.equal(kpis(a).layoutMP, 6);
+    assertClose(kpis(a).predictedOutput, 150);
     assert.equal(a.optimality.lowerBound, 5);
     assert.equal(a.optimality.provenOptimal, false);
-    assert.match(a.optimality.note, /gap 1/);
+  });
+  it("the note always states predicted ≥ target and shows F5 only as a reference", () => {
+    const a = optimizeMinManpower(withTarget(120));
+    assert.match(a.optimality.note, /Predicted output 120\.00 ≥ target 120\.00/);
+    assert.match(a.optimality.note, /F5 at 85 % efficiency = 5 \(reference only/, "F5 says 5, yet 4 operators provably suffice");
   });
   it("without a target it needs the Max Output reference", () => {
     assert.equal(optimizeMinManpower(toyInput(6)).status, "infeasible");

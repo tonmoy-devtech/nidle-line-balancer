@@ -22,3 +22,6 @@ export const MULTI_START_STEP = 0.03;
 
 /** Min Manpower: evaluation budget of each Max-Output run inside the N = LB, LB+1, … loop. */
 export const MIN_MANPOWER_STEP_EVALUATIONS = 150;
+
+/** Floating-point tolerance when comparing predicted output with a target (pcs/hr). */
+export const TARGET_TOLERANCE = 1e-9;

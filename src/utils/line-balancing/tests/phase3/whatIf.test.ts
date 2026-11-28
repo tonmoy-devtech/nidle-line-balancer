@@ -41,12 +41,13 @@ describe("What-if — input changes", () => {
     assert.equal(r.after.layout, null);
     assert.ok(r.explanation.some((l) => l.includes("no feasible layout")));
   });
-  it("Min Manpower re-optimises for a new target", () => {
+  it("Min Manpower re-optimises for a new target (predicted-output basis)", () => {
     const toy = toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: 100 } });
     const base = optimizeMinManpower(toy);
-    const r = runWhatIf(toy, base, [{ kind: "targetOutput", value: 120 }]);
+    const r = runWhatIf(toy, base, [{ kind: "targetOutput", value: 150 }]);
     assert.equal(base.evaluation?.metrics.kpis.layoutMP, 4);
     assert.equal(r.after.evaluation?.metrics.kpis.layoutMP, 6);
+    assert.ok((r.after.evaluation?.metrics.kpis.predictedOutput ?? 0) >= 150 - 1e-9);
     assert.ok(r.explanation.some((l) => l.startsWith("Total manpower: 4.00 → 6.00")));
   });
 });

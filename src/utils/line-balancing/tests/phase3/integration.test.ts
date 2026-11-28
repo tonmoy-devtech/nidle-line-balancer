@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LINE_BALANCING_DATASET as D } from "../../../../static-data/line-balancing/index.ts";
-import { generateAlternatives, optimizeMaxOutput } from "../../optimizer/objectives.ts";
+import { createSession, generateAlternatives, optimizeMaxOutput, predictedManpowerLowerBound } from "../../optimizer/objectives.ts";
 import { optimizerInputForStyle } from "../../optimizer/optimizerInput.ts";
 import { constraintContextFor } from "../../optimizer/layoutMaterializer.ts";
 import { resolveRules } from "../../optimizer/provisionalRules.ts";
@@ -66,12 +66,16 @@ for (const style of D.styles) {
       assert.ok((alts[0]?.evaluation?.metrics.kpis.predictedOutput ?? 0) >= base - 1e-9,
         `optimizer ${alts[0]?.evaluation?.metrics.kpis.predictedOutput} vs baseline ${base}`);
     });
-    it("Min Manpower meets the target and never goes below the F5 lower bound", () => {
+    it("Min Manpower meets the target on PREDICTED output and never goes below its lower bound", () => {
       const k = alts[1]?.evaluation?.metrics.kpis;
-      assert.ok((k?.plannedOutput ?? 0) >= 100 - 1e-9);
-      const lb = minimumManpower(k?.styleSmv ?? 0, 100, 85) ?? 0;
-      assert.ok((k?.layoutMP ?? 0) >= lb);
+      assert.ok((k?.predictedOutput ?? 0) >= 100 - 1e-9, `predicted ${k?.predictedOutput}`);
+      const session = createSession(input);
+      assert.ok(!("reason" in session));
+      const lb = predictedManpowerLowerBound(session, 100) ?? Infinity;
       assert.equal(alts[1]?.optimality.lowerBound, lb);
+      assert.ok((k?.layoutMP ?? 0) >= lb);
+      assert.equal(alts[1]?.optimality.provenOptimal, Math.abs((k?.layoutMP ?? 0) - lb) < 1e-9);
+      assert.match(alts[1]?.optimality.note ?? "", new RegExp(`F5 at 85 % efficiency = ${minimumManpower(k?.styleSmv ?? 0, 100, 85)}`));
     });
     it("Best Skill Fit keeps ≥ 95 % of Max Output and never lowers the smallest skill margin", () => {
       const max = alts[0]?.evaluation?.metrics.kpis.predictedOutput ?? 0;
