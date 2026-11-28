@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { Tag } from "primereact/tag";
-import { Activity, CheckCircle2, Cpu, XCircle } from "lucide-react";
+import { CheckCircle2, Cpu, XCircle } from "lucide-react";
+import PageHeader from "../components/common/PageHeader.tsx";
+import { ROUTES } from "../utils/app/navigation.ts";
 import { computeLayoutMetrics } from "../utils/line-balancing/index.ts";
 import {
   ENGINE_SMOKE_EXPECTED,
@@ -20,9 +22,8 @@ const LABELS: Record<keyof typeof ENGINE_SMOKE_EXPECTED, { label: string; unit: 
 const TOLERANCE = 1e-9;
 
 /**
- * Development status page — proves React + Vite + Tailwind + PrimeReact +
- * Lucide + the calculation engine work together in the browser. The real
- * line-balancing UI is built in the UI phase.
+ * Engine check (/engine-check) — runs the audited engine in the browser and
+ * compares its KPIs with the independently derived specification values.
  */
 export default function EngineStatus() {
   const rows = useMemo(() => {
@@ -37,17 +38,8 @@ export default function EngineStatus() {
   const allPass = rows.every((r) => r.pass);
 
   return (
-    <main className="min-h-screen bg-gray-100 dark:bg-[#111826] text-gray-800 dark:text-gray-100 px-4 py-8">
-      <div className="mx-auto max-w-3xl">
-        <header className="mb-6 flex items-center gap-3">
-          <div className="rounded-lg bg-[#7367f0] p-2 text-white">
-            <Activity size={22} aria-hidden />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold">NIDLE Line Balancer</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Development build · calculation engine status</p>
-          </div>
-        </header>
+    <div className="mx-auto max-w-3xl">
+        <PageHeader title={ROUTES.engineCheck.title} description={ROUTES.engineCheck.description} />
 
         <section className="rounded-lg bg-white dark:bg-[#1a2232] shadow-sm p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -94,7 +86,6 @@ export default function EngineStatus() {
             The line-balancing screens are built in the UI phase.
           </p>
         </section>
-      </div>
-    </main>
+    </div>
   );
 }

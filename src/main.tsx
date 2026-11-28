@@ -1,14 +1,14 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { RouterProvider } from "react-router-dom";
 import { PrimeReactProvider } from "primereact/api";
 import "primereact/resources/primereact.min.css";
 import "./index.css";
-import App from "./App.tsx";
+import { router } from "./router.tsx";
+import { applyInitialTheme } from "./hooks/useMode.ts";
 
-// Same theme switch as nidleweb-react (data-theme on <html>), following the OS
-// preference until a theme toggle exists in the UI phase.
-const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
-document.documentElement.setAttribute("data-theme", prefersDark ? "dark" : "light");
+// Theme before first paint (stored choice, else the OS preference).
+applyInitialTheme();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element #root not found");
@@ -16,7 +16,7 @@ if (!root) throw new Error("Root element #root not found");
 createRoot(root).render(
   <StrictMode>
     <PrimeReactProvider>
-      <App />
+      <RouterProvider router={router} />
     </PrimeReactProvider>
   </StrictMode>,
 );

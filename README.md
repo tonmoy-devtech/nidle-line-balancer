@@ -28,7 +28,8 @@ The Phase 1 technical audit is in [docs/audit/phase-1-calculation-audit.md](docs
 | 1 | Calculation engine F1–F29, business rules Q1–Q4, combined minute rule, audit | Done ([audit](docs/audit/phase-1-calculation-audit.md)) |
 | 2 | Simulated data for 5 styles, precedence, layout constraints, `evaluateLayout` feasibility gate | Done ([report](docs/phase-2/phase-2-data-precedence-constraints.md)) |
 | 3 | Automatic balancing: 3 objectives, exact operator assignment, local search, explanations, comparison, what-if (`src/utils/line-balancing/optimizer/`) | Done, uncommitted ([architecture & results](docs/phase-3/phase-3-architecture.md)) |
-| 4+ | UI ("AI Suggest" screens), observed IoT output | Not started |
+| 4a | App shell: router, sidebar / header, light-dark theme, "Simulated data" badge, placeholder screens, read-only Rules & settings ([plan](docs/phase-4/phase-4-ui-architecture-plan.md)) | Done, awaiting review |
+| 4b–4f | Layout document & storage, wizard + AI Suggest, board, what-if & analytics, review & saved layouts | Not started |
 
 ## Folder structure (same conventions as nidleweb-react)
 
