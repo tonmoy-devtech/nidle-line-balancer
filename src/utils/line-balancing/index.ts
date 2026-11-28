@@ -17,3 +17,12 @@ export {
   normalizeOperator,
   normalizeMcType,
 } from "./lineBalancingValidation.ts";
+// Phase 2 — precedence, layout constraints, evaluation, dataset adapters
+export { buildPrecedenceGraph, parseDependency, isAssemblyPart } from "./precedence.ts";
+export type { PrecedenceGraph, PrecedenceSource, ParsedDependency } from "./precedence.ts";
+export { validateLayoutConstraints } from "./layoutConstraints.ts";
+export type { ConstraintContext, ConstraintReport } from "./layoutConstraints.ts";
+export { evaluateLayout } from "./layoutEvaluation.ts";
+export type { LayoutEvaluation } from "./layoutEvaluation.ts";
+export { performanceDataForStyle, trainedOperationsMap, presentOperatorIds } from "./datasetAdapters.ts";
+export { checkWorkstationMinutes } from "./lineBalancingValidation.ts";

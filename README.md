@@ -9,12 +9,25 @@ The engine is meant to be the single source of truth for both the manual line-la
 
 | Command | Does |
 |---|---|
-| `npm install` | Installs TypeScript and Node types (the only dev dependencies). |
+| `npm install` | Installs dependencies (npm, `package-lock.json`). |
+| `npm run dev` | Vite dev server at http://localhost:5174 (5174 so it can run beside nidleweb-react on 5173). |
+| `npm run build` | Strict type-check (`tsc -b`), then a production build into `dist/`. |
+| `npm run preview` | Serves the production build. |
 | `npm test` | Runs all unit tests with Node's built-in `node:test` (Node ≥ 23.6 runs `.ts` natively). |
-| `npm run typecheck` | Runs `tsc --noEmit` in strict mode. |
+| `npm run typecheck` | Runs `tsc -b` (app + Vite config projects) in strict mode. |
+
+**Stack** (same as nidleweb-react): React 19, TypeScript ~5.8, Vite 6 with `@vitejs/plugin-react-swc`, Tailwind CSS v4 (`@tailwindcss/postcss`, `data-theme` dark mode), PrimeReact 10, lucide-react. The current page is a development status page that runs the engine in the browser; the line-balancing screens come in the UI phase.
 | `npm run test:coverage` | Runs the tests with Node's built-in code coverage (engine files only). |
 
 The Phase 1 technical audit is in [docs/audit/phase-1-calculation-audit.md](docs/audit/phase-1-calculation-audit.md). Its tests (`tests/audit/`) check every formula against an independent exact-arithmetic oracle (`exactOracle.ts`) and against hand derivations.
+
+## Status
+
+| Phase | Content | Status |
+|---|---|---|
+| 1 | Calculation engine F1–F29, business rules Q1–Q4, combined minute rule, audit | Done ([audit](docs/audit/phase-1-calculation-audit.md)) |
+| 2 | Simulated data for 5 styles, precedence, layout constraints, `evaluateLayout` feasibility gate | Done ([report](docs/phase-2/phase-2-data-precedence-constraints.md)) |
+| 3+ | Optimizer ("AI Suggest"), explanations, what-if, UI | Not started |
 
 ## Folder structure (same conventions as nidleweb-react)
 

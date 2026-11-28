@@ -191,7 +191,18 @@ export type WarningCode =
   | "INVALID_NPT"
   | "UNUSED_PLANNED_MP"
   | "OVER_UCL"
-  | "UNDER_LCL";
+  | "UNDER_LCL"
+  // Phase 2 — precedence and layout constraints
+  | "INVALID_DEPENDENCY"
+  | "PRECEDENCE_CYCLE"
+  | "PRECEDENCE_VIOLATION"
+  | "MACHINE_TYPE_MISMATCH"
+  | "MACHINE_INVENTORY_EXCEEDED"
+  | "TRAINING_REQUIRED_UNQUALIFIED"
+  | "SKILL_BELOW_THRESHOLD"
+  | "MISSING_SKILL_DATA"
+  | "MAX_OPERATIONS_PER_WORKSTATION"
+  | "MAX_PARTS_PER_WORKSTATION";
 
 export interface EngineWarning {
   code: WarningCode;
@@ -202,6 +213,8 @@ export interface EngineWarning {
   operatorId?: string;
   /** Minutes above the available minutes (combined minute rule). */
   excessMinutes?: number;
+  /** Machine type involved (machine / inventory / skill constraints). */
+  mcType?: string;
 }
 
 // ── Combined minute rule: Assigned + Support ≤ Available ────────────────────

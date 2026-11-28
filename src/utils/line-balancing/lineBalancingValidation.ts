@@ -99,7 +99,7 @@ export class WarningCollector {
     code: WarningCode,
     severity: WarningSeverity,
     message: string,
-    context: { seq?: number; wsNo?: number; operatorId?: string; excessMinutes?: number } = {},
+    context: { seq?: number; wsNo?: number; operatorId?: string; excessMinutes?: number; mcType?: string } = {},
   ): void {
     this.items.push({ code, severity, message, ...context });
   }

@@ -49,6 +49,29 @@ export const FREE_TYPES: ReadonlySet<string> = new Set([
   "CHECK",
 ]);
 
+/**
+ * Part names that form the main assembly chain for precedence inference.
+ * Every other part is a preparation (feeder) chain. An operation without a
+ * part is treated as assembly. Compared case-insensitively.
+ */
+export const ASSEMBLY_PART_NAMES: ReadonlySet<string> = new Set(["ASSEMBLY", "BODY ASSEMBLY", "FINISHING"]);
+
+/** Layout constraint limits (approved Phase 2 defaults; configurable per call). */
+export interface ConstraintLimits {
+  /** Max distinct operations (assigned + support) on one workstation. */
+  maxOperationsPerWorkstation: number;
+  /** Max distinct parts handled on one workstation. */
+  maxPartsPerWorkstation: number;
+  /** Minimum operator machine-type performance (0.70 = 70 % of standard). */
+  minSkillPerformance: number;
+}
+
+export const DEFAULT_CONSTRAINT_LIMITS: ConstraintLimits = {
+  maxOperationsPerWorkstation: 3,
+  maxPartsPerWorkstation: 2,
+  minSkillPerformance: 0.7,
+};
+
 /** Defaults matching v3 (`NewLineLayout.tsx`: allowPct 10, efficiency 85). */
 export const DEFAULT_SETTINGS: LayoutSettings = {
   plannedMP: 0,

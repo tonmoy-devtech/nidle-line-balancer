@@ -1,0 +1,153 @@
+// ─── Layout constraints (Phase 2) ───────────────────────────────────────────
+// Hard production constraints checked on any layout — manual or automatic.
+// Never modifies the layout; every problem is a coded, error-severity warning
+// (MISSING_SKILL_DATA is info). Separate from computeLayoutMetrics so the
+// approved formulas are untouched.
+//
+//   MACHINE_TYPE_MISMATCH          an assigned op needs a machine other than the WS machine
+//                                  (FREE_TYPES / helper types may join any WS — v3 rule)
+//   MACHINE_INVENTORY_EXCEEDED     more WS use a machine type than the line owns
+//   PRECEDENCE_VIOLATION           an op is placed on an earlier WS than one of its predecessors
+//   TRAINING_REQUIRED_UNQUALIFIED  a TR op is given to an operator not trained for it
+//   SKILL_BELOW_THRESHOLD          operator's machine-type performance < minimum (0.70)
+//   MISSING_SKILL_DATA (info)      no skill record for that operator × machine type
+//   MAX_OPERATIONS_PER_WORKSTATION more distinct ops on a WS than allowed (3)
+//   MAX_PARTS_PER_WORKSTATION      more distinct parts on a WS than allowed (2)
+
+import { DEFAULT_CONSTRAINT_LIMITS, FREE_TYPES, type ConstraintLimits } from "./lineBalancingConstants.ts";
+import { buildPrecedenceGraph, type PrecedenceGraph } from "./precedence.ts";
+import { normalizeMcType, normalizeOperator, WarningCollector } from "./lineBalancingValidation.ts";
+import type {
+  EngineWarning,
+  LayoutInput,
+  MachineSkillRecord,
+  OBOperation,
+  Workstation,
+} from "../../types/pre-production/lineBalancing.types.ts";
+
+export interface ConstraintContext {
+  /** Machines available on the line per machine type. Omit / null = not checked. */
+  machineInventory?: Readonly<Record<string, number>> | null;
+  /** Extra helper machine types (master-data `isHelper`) besides FREE_TYPES. */
+  helperMachineTypes?: readonly string[];
+  /** operatorId → operation names the operator is trained for. Omit / null = not checked. */
+  trainedOperations?: ReadonlyMap<string, ReadonlySet<string>> | null;
+  /** Operator × machine-type skill. Omit / null = not checked. */
+  machineSkills?: readonly MachineSkillRecord[] | null;
+  limits?: Partial<ConstraintLimits>;
+}
+
+export interface ConstraintReport {
+  warnings: EngineWarning[];
+  precedence: PrecedenceGraph;
+  /** Number of error-severity findings. 0 = the layout respects every hard constraint. */
+  errorCount: number;
+  /** Machines the layout uses per machine type (non-helper). */
+  machinesUsed: Record<string, number>;
+}
+
+export function validateLayoutConstraints(input: LayoutInput, context: ConstraintContext = {}): ConstraintReport {
+  const warnings = new WarningCollector();
+  const limits: ConstraintLimits = { ...DEFAULT_CONSTRAINT_LIMITS, ...context.limits };
+  const helpers = new Set([...FREE_TYPES, ...(context.helperMachineTypes ?? []).map(normalizeMcType)]);
+  const isFree = (mc: string): boolean => helpers.has(normalizeMcType(mc));
+
+  const opBySeq = new Map<number, OBOperation>();
+  for (const op of input.ob ?? []) if (!opBySeq.has(op.seq)) opBySeq.set(op.seq, op);
+  const precedence = buildPrecedenceGraph(input.ob ?? [], warnings);
+
+  const workstations = [...(input.workstations ?? [])].sort((a, b) => a.no - b.no);
+  const opsOn = (ws: Workstation): OBOperation[] => {
+    const seqs = new Set([...ws.assignOps, ...ws.supportOps].map((r) => r.seq));
+    return [...seqs].map((s) => opBySeq.get(s)).filter((o): o is OBOperation => o !== undefined);
+  };
+
+  const machinesUsed: Record<string, number> = {};
+  const firstWs = new Map<number, number>(); // seq → earliest WS where it is done
+
+  for (const ws of workstations) {
+    const assigned = [...new Set(ws.assignOps.map((r) => r.seq))]
+      .sort((a, b) => a - b)
+      .map((s) => opBySeq.get(s))
+      .filter((o): o is OBOperation => o !== undefined);
+    const all = opsOn(ws);
+    for (const op of all) firstWs.set(op.seq, Math.min(firstWs.get(op.seq) ?? Infinity, ws.no));
+
+    // ── Machine type: the WS machine, or the first non-helper assigned op's machine (v3 rule) ──
+    const wsMc = normalizeMcType(ws.mcType) || normalizeMcType(assigned.find((o) => !isFree(o.mcType))?.mcType);
+    for (const op of assigned) {
+      const opMc = normalizeMcType(op.mcType);
+      if (!isFree(opMc) && opMc !== wsMc) {
+        warnings.add("MACHINE_TYPE_MISMATCH", "error",
+          `WS${ws.no} is a ${wsMc || "—"} station but seq ${op.seq} "${op.operation}" needs ${opMc}.`,
+          { wsNo: ws.no, seq: op.seq, mcType: opMc });
+      }
+    }
+    if (all.length > 0 && wsMc !== "" && !isFree(wsMc)) machinesUsed[wsMc] = (machinesUsed[wsMc] ?? 0) + 1;
+
+    // ── Workload shape limits ──
+    if (all.length > limits.maxOperationsPerWorkstation) {
+      warnings.add("MAX_OPERATIONS_PER_WORKSTATION", "error",
+        `WS${ws.no} has ${all.length} operations; the limit is ${limits.maxOperationsPerWorkstation}.`, { wsNo: ws.no });
+    }
+    const parts = new Set(all.map((o) => (o.part?.partName ?? "").trim().toUpperCase()).filter((p) => p !== ""));
+    if (parts.size > limits.maxPartsPerWorkstation) {
+      warnings.add("MAX_PARTS_PER_WORKSTATION", "error",
+        `WS${ws.no} handles ${parts.size} parts; the limit is ${limits.maxPartsPerWorkstation}.`, { wsNo: ws.no });
+    }
+
+    // ── Operator: training and machine skill ──
+    const operator = normalizeOperator(ws.operator);
+    if (operator === null) continue;
+    if (context.trainedOperations) {
+      const trained = context.trainedOperations.get(operator);
+      for (const op of all) {
+        if (op.isTrainingRequired && !trained?.has(op.operation)) {
+          warnings.add("TRAINING_REQUIRED_UNQUALIFIED", "error",
+            `Operator "${operator}" on WS${ws.no} is not trained for "${op.operation}" (seq ${op.seq}), which requires training.`,
+            { wsNo: ws.no, seq: op.seq, operatorId: operator });
+        }
+      }
+    }
+    if (context.machineSkills) {
+      for (const mc of new Set(assigned.map((o) => normalizeMcType(o.mcType)).filter((m) => !isFree(m)))) {
+        const skill = context.machineSkills.find((s) => normalizeOperator(s.operatorId) === operator && normalizeMcType(s.mcType) === mc);
+        if (!skill) {
+          warnings.add("MISSING_SKILL_DATA", "info",
+            `No ${mc} skill data for operator "${operator}" on WS${ws.no}.`, { wsNo: ws.no, operatorId: operator, mcType: mc });
+        } else if (skill.performance < limits.minSkillPerformance) {
+          warnings.add("SKILL_BELOW_THRESHOLD", "error",
+            `Operator "${operator}" on WS${ws.no} has ${mc} performance ${skill.performance}; the minimum is ${limits.minSkillPerformance}.`,
+            { wsNo: ws.no, operatorId: operator, mcType: mc });
+        }
+      }
+    }
+  }
+
+  // ── Machine inventory ──
+  if (context.machineInventory) {
+    for (const [mc, used] of Object.entries(machinesUsed)) {
+      const available = context.machineInventory[mc] ?? 0;
+      if (used > available) {
+        warnings.add("MACHINE_INVENTORY_EXCEEDED", "error",
+          `The layout uses ${used} ${mc} machines but the line has ${available}.`, { mcType: mc });
+      }
+    }
+  }
+
+  // ── Precedence order on the line: firstWs(op) ≥ firstWs(predecessor) ──
+  for (const [seq, preds] of precedence.predecessors) {
+    const at = firstWs.get(seq);
+    if (at === undefined) continue;
+    for (const p of preds) {
+      const pAt = firstWs.get(p);
+      if (pAt !== undefined && at < pAt) {
+        warnings.add("PRECEDENCE_VIOLATION", "error",
+          `Seq ${seq} starts on WS${at}, before its predecessor seq ${p} on WS${pAt}.`, { wsNo: at, seq });
+      }
+    }
+  }
+
+  const errorCount = warnings.items.filter((w) => w.severity === "error").length;
+  return { warnings: warnings.items, precedence, errorCount, machinesUsed };
+}
