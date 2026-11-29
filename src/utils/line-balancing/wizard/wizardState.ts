@@ -5,7 +5,8 @@
 import { optimizerInputForStyle } from "../optimizer/optimizerInput.ts";
 import { resolveRules } from "../optimizer/provisionalRules.ts";
 import { buildPrecedenceGraph, type PrecedenceGraph } from "../precedence.ts";
-import { WarningCollector, isFiniteNumber, isPercentBelowHundred, isPositivePercentUpToHundred } from "../lineBalancingValidation.ts";
+import { WarningCollector } from "../lineBalancingValidation.ts";
+import { checkSettingField, type SettingField } from "../fieldParsing.ts";
 import { DEFAULT_SETTINGS } from "../lineBalancingConstants.ts";
 import { canonicalJson } from "../../../services/line-balancing/storage/canonicalJson.ts";
 import { applyResourceOverrides, type ResourceOverrides } from "./resourceOverrides.ts";
@@ -16,7 +17,7 @@ import type { OptimizerInput, ProvisionalRules } from "../../../types/pre-produc
 export type WizardStep = 0 | 1 | 2 | 3;
 export const WIZARD_STEPS = ["Style & line", "Operations", "Resources", "Start"] as const;
 
-export type SettingField = "plannedMP" | "targetOutputPerHour" | "targetEfficiencyPct" | "balanceTolerancePct" | "expectedNptPct";
+export type { SettingField };
 export const SETTING_FIELDS: readonly SettingField[] = ["plannedMP", "targetOutputPerHour", "targetEfficiencyPct", "balanceTolerancePct", "expectedNptPct"];
 
 export interface WizardState {
@@ -121,33 +122,20 @@ export interface SettingsValidation {
 /** Validates the typed settings with the engine's own conditions. Values are never changed. */
 export function validateSettings(text: Record<SettingField, string>): SettingsValidation {
   const errors: Partial<Record<SettingField, string>> = {};
-  const num = (field: SettingField) => parseNumber(text[field]);
-
-  const mp = num("plannedMP");
-  if (mp.empty) errors.plannedMP = "Enter the planned manpower (persons).";
-  else if (!isFiniteNumber(mp.value)) errors.plannedMP = "Planned MP must be a number.";
-  else if (!Number.isInteger(mp.value) || mp.value < 1) errors.plannedMP = "Planned MP must be a whole number of persons, 1 or more. It is never rounded.";
-
-  const target = num("targetOutputPerHour");
-  if (!target.empty && !(isFiniteNumber(target.value) && target.value > 0)) errors.targetOutputPerHour = "Target output must be greater than 0, or left empty.";
-
-  const eff = num("targetEfficiencyPct");
-  if (eff.empty || !isPositivePercentUpToHundred(eff.value)) errors.targetEfficiencyPct = "Target efficiency must be more than 0 and at most 100 %.";
-
-  const tol = num("balanceTolerancePct");
-  if (tol.empty || !isPercentBelowHundred(tol.value)) errors.balanceTolerancePct = "Balance tolerance must be at least 0 and below 100 %.";
-
-  const npt = num("expectedNptPct");
-  if (npt.empty || !isPercentBelowHundred(npt.value)) errors.expectedNptPct = "Expected NPT must be at least 0 and below 100 %.";
-
+  const values: Partial<Record<SettingField, number | null>> = {};
+  for (const field of SETTING_FIELDS) {
+    const r = checkSettingField(field, text[field]);
+    if (r.ok) values[field] = r.value;
+    else errors[field] = r.error;
+  }
   if (Object.keys(errors).length > 0) return { settings: null, errors };
   return {
     settings: {
-      plannedMP: (mp as { value: number }).value,
-      balanceTolerancePct: (tol as { value: number }).value,
-      targetEfficiencyPct: (eff as { value: number }).value,
-      targetOutputPerHour: target.empty ? null : target.value,
-      expectedNptPct: (npt as { value: number }).value,
+      plannedMP: values.plannedMP as number,
+      balanceTolerancePct: values.balanceTolerancePct as number,
+      targetEfficiencyPct: values.targetEfficiencyPct as number,
+      targetOutputPerHour: values.targetOutputPerHour ?? null,
+      expectedNptPct: values.expectedNptPct as number,
       supportMode: DEFAULT_SETTINGS.supportMode, // D11: AI Suggest layouts use minutes mode
     },
     errors,

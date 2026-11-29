@@ -135,7 +135,19 @@ export function bulkMove(layout: LayoutInput, s: BoardSelection, targetWsId: str
 
 const key = (w: EngineWarning) => `${w.code}|${w.message}`;
 
-export type DropPreview = { ok: true; newErrors: EngineWarning[]; resolvedErrors: EngineWarning[]; feasibleAfter: boolean } | { ok: false; reason: string };
+export type DropPreview =
+  | {
+      ok: true;
+      newErrors: EngineWarning[];
+      resolvedErrors: EngineWarning[];
+      /** Phase 4d-4: warning-severity findings the edit would add / remove. */
+      newWarnings: EngineWarning[];
+      resolvedWarnings: EngineWarning[];
+      feasibleAfter: boolean;
+      /** The trial evaluation (for loads and allocations shown in previews). */
+      after: LayoutEvaluation;
+    }
+  | { ok: false; reason: string };
 
 /**
  * D5: what the engine would report after a drop: errors that would appear
@@ -145,14 +157,23 @@ export function previewEdit(doc: Pick<LayoutDocument, "layout" | "rules" | "cont
   const r = applyEdit(doc.layout, edit);
   if (!r.ok) return { ok: false, reason: r.reason };
   const after = evaluateDocument({ ...doc, layout: r.layout });
-  const errs = (e: LayoutEvaluation) => [...e.metrics.warnings, ...e.constraints.warnings].filter((w) => w.severity === "error");
-  const beforeKeys = new Set(errs(before).map(key));
-  const afterErrs = errs(after);
-  const afterKeys = new Set(afterErrs.map(key));
+  const of = (e: LayoutEvaluation, severity: EngineWarning["severity"]) => [...e.metrics.warnings, ...e.constraints.warnings].filter((w) => w.severity === severity);
+  const diff = (severity: EngineWarning["severity"]) => {
+    const b = of(before, severity);
+    const a = of(after, severity);
+    const bk = new Set(b.map(key));
+    const ak = new Set(a.map(key));
+    return { added: a.filter((w) => !bk.has(key(w))), removed: b.filter((w) => !ak.has(key(w))) };
+  };
+  const errors = diff("error");
+  const warnings = diff("warning");
   return {
     ok: true,
-    newErrors: afterErrs.filter((w) => !beforeKeys.has(key(w))),
-    resolvedErrors: errs(before).filter((w) => !afterKeys.has(key(w))),
+    newErrors: errors.added,
+    resolvedErrors: errors.removed,
+    newWarnings: warnings.added,
+    resolvedWarnings: warnings.removed,
     feasibleAfter: after.feasible,
+    after,
   };
 }

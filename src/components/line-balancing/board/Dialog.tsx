@@ -1,8 +1,10 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { useScrollLock } from "../../../hooks/useScrollLock.ts";
 
 /** Minimal modal dialog: focus moves in, Escape closes, focus returns to the opener. */
 export default function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  useScrollLock();
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("button, [href], input")?.focus();

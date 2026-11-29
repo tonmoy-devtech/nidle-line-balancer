@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Lock, Smartphone, X } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { layoutPath } from "../../../utils/app/navigation.ts";
-import { manualSmvBlockers } from "../../../utils/line-balancing/layoutReadiness.ts";
+import { useBoard } from "./BoardInteraction.tsx";
 
 /** Approved / phone / pending-confirmation / save / last-edit notices. */
 export default function EditorNotices() {
@@ -12,7 +12,9 @@ export default function EditorNotices() {
   const navigate = useNavigate();
   const [draftError, setDraftError] = useState<{ message: string; draftVersionId?: string } | null>(null);
   const [dismissedEffects, setDismissedEffects] = useState<unknown>(null);
-  const pending = manualSmvBlockers(ed.doc);
+  const board = useBoard();
+  const pending = ed.doc.manualSmvReviews;
+  const wsOf = (id: string) => ed.doc.layout.workstations.find((w) => w.id === id);
 
   const createDraft = async () => {
     const r = await ed.service.createDraftFrom(ed.doc.versionId, "edit");
@@ -45,10 +47,27 @@ export default function EditorNotices() {
       )}
       {ed.changedElsewhere && <p className={`${ui.notice.warn} flex items-center gap-2`} role="alert"><AlertTriangle size={16} aria-hidden /> This version was changed in another tab. Saving here will report a conflict; nothing is overwritten.</p>}
       {pending.length > 0 && (
-        <div className={ui.notice.warn} role="status">
+        <div className={ui.notice.warn} role="status" aria-label="Manual SMV awaiting confirmation">
           <p className="font-semibold">Manual SMV awaiting confirmation (blocks AI Suggest and approval):</p>
-          <ul className="list-disc pl-5 text-xs">{pending.map((p) => <li key={p.message}>{p.message}</li>)}</ul>
-          <p className="mt-1 text-xs">Confirm / replace controls arrive with workstation management (4d-3). Undo reverts the move.</p>
+          <ul className="mt-1 space-y-2 text-xs">
+            {pending.map((r) => {
+              const w = wsOf(r.wsId);
+              const word = r.section === "assign" ? "assigned" : "support";
+              return (
+                <li key={`${r.wsId}-${r.section}`} className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 flex-1">
+                    <b>WS{w?.no ?? "?"}</b> {word} section: M-SMV {r.value} was set for operations [{r.confirmedSeqs.join(", ")}]; it now covers [{r.currentSeqs.join(", ")}].
+                  </span>
+                  {ed.editable && (
+                    <>
+                      <button type="button" className={ui.buttonPrimary} onClick={() => ed.confirmManualSmv(r.wsId, r.section)}>Confirm {r.value}</button>
+                      <button type="button" className={ui.buttonSecondary} onClick={() => board.openDrawer({ kind: "ws", wsId: r.wsId, focus: r.section })}>Replace…</button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
       {ed.saveStatus.kind === "saved" && (

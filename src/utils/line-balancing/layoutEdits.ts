@@ -13,7 +13,7 @@
 // Spec: docs/phase-4/phase-4b-scope.md §8, D9 as approved.
 
 import { DEFAULT_AVAILABLE_MINUTES } from "./lineBalancingConstants.ts";
-import type { LayoutInput, LayoutSettings, OpRef, Workstation, WSGroup } from "../../types/pre-production/lineBalancing.types.ts";
+import type { LayoutInput, LayoutSettings, OpRef, PartInfo, Workstation, WSGroup } from "../../types/pre-production/lineBalancing.types.ts";
 import type { SectionKind } from "../../types/pre-production/lineBalancingUi.types.ts";
 
 export type EditErrorCode =
@@ -59,7 +59,7 @@ export type LayoutEdit =
   | { kind: "renumberWorkstations"; order: string[] }
   | { kind: "mergeWorkstations"; wsIds: string[] }
   | { kind: "unmergeWorkstations"; wsId: string }
-  | { kind: "groupOperations"; wsId: string; section: SectionKind; seqs: number[]; groupName?: string }
+  | { kind: "groupOperations"; wsId: string; section: SectionKind; seqs: number[]; groupName?: string; part?: PartInfo | null }
   | { kind: "ungroupOperations"; wsId: string; section: SectionKind; gid: string }
   | { kind: "updateSettings"; patch: Partial<LayoutSettings> }
   /** Phase 4d: several edits as ONE atomic, undoable step (all or nothing). */
@@ -400,7 +400,7 @@ export function unmergeWorkstations(layout: LayoutInput, a: { wsId: string }): E
   return done(next, [{ kind: "note", message: `Unmerged WS${config.wsIds.join(", WS")}. Available minutes were not changed.` }]);
 }
 
-export function groupOperations(layout: LayoutInput, a: { wsId: string; section: SectionKind; seqs: number[]; groupName?: string }): EditResult {
+export function groupOperations(layout: LayoutInput, a: { wsId: string; section: SectionKind; seqs: number[]; groupName?: string; part?: PartInfo | null }): EditResult {
   const ws = findWs(layout, a.wsId);
   if (!ws) return err("UNKNOWN_WORKSTATION", `Workstation ${a.wsId} does not exist.`);
   const refs = refsOf(ws, a.section);
@@ -414,7 +414,13 @@ export function groupOperations(layout: LayoutInput, a: { wsId: string; section:
   let k = 1;
   while (gids.has(`g-${k}`)) k++;
   const gid = `g-${k}`;
-  const group: WSGroup = a.groupName === undefined ? { gid, seqs: [...a.seqs] } : { gid, seqs: [...a.seqs], groupName: a.groupName };
+  // Optional fields are only present when given (no undefined keys; Phase 4d-4 adds `part`, already in schema v1).
+  const group: WSGroup = {
+    gid,
+    seqs: [...a.seqs],
+    ...(a.groupName === undefined ? {} : { groupName: a.groupName }),
+    ...(a.part === undefined ? {} : { part: a.part === null ? null : { ...a.part } }),
+  };
   const nextRefs = refs.map((r) => (a.seqs.includes(r.seq) ? { ...r, groupId: gid } : r));
   return done(replaceWs(layout, withSection(ws, a.section, nextRefs, [...groupsOf(ws, a.section), group])));
 }

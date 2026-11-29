@@ -7,6 +7,19 @@ import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { planDrop, previewEdit, EMPTY_SELECTION, type BoardSelection, type DragSource, type DropPreview } from "../../../utils/line-balancing/board/boardEdits.ts";
 import type { LayoutEdit } from "../../../utils/line-balancing/layoutEdits.ts";
 
+/** Which side drawer is open (Phase 4d-3). */
+export type DrawerState =
+  | { kind: "ws"; wsId: string; focus?: "assign" | "support" }
+  | { kind: "support"; wsId: string }
+  | { kind: "settings" }
+  | { kind: "renumber" }
+  // Phase 4d-4
+  | { kind: "operator"; wsId: string; scope?: "ws" | "group" }
+  | { kind: "merge"; preselect?: string[] }
+  | { kind: "group"; wsId: string; section?: "assign" | "support"; preselect?: number[] }
+  | { kind: "splitAv"; wsId: string }
+  | null;
+
 interface Hover {
   wsId: string;
   copy: boolean;
@@ -36,6 +49,12 @@ interface BoardInteraction {
   clearSelection: () => void;
   isChipSelected: (wsId: string, seq: number) => boolean;
   announce: (text: string) => void;
+  drawer: DrawerState;
+  openDrawer: (d: Exclude<DrawerState, null>) => void;
+  closeDrawer: () => void;
+  /** Workstation pending removal confirmation (E3). */
+  removing: string | null;
+  setRemoving: (wsId: string | null) => void;
 }
 
 const Ctx = createContext<BoardInteraction | null>(null);
@@ -48,6 +67,8 @@ export function BoardInteractionProvider({ children }: { children: ReactNode }) 
   const [selection, setSelection] = useState<BoardSelection>(EMPTY_SELECTION);
   const [chooseSource, setChooseSource] = useState<BoardInteraction["chooseSource"]>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [drawer, setDrawer] = useState<DrawerState>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const returnFocus = useRef<string | null>(null);
 
   const announce = useCallback((text: string) => setAnnouncement(text), []);
@@ -186,6 +207,11 @@ export function BoardInteractionProvider({ children }: { children: ReactNode }) 
     clearSelection: () => setSelection(EMPTY_SELECTION),
     isChipSelected: (wsId, seq) => selection.chips.some((c) => c.wsId === wsId && c.seq === seq),
     announce,
+    drawer,
+    openDrawer: setDrawer,
+    closeDrawer: () => setDrawer(null),
+    removing,
+    setRemoving,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

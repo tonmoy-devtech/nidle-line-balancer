@@ -13,6 +13,17 @@ import { ChooseSourceDialog, ConflictDialog } from "../../components/line-balanc
 import { BoardInteractionProvider, useBoard } from "../../components/line-balancing/board/BoardInteraction.tsx";
 import { useLayoutEditor } from "../../contexts/LayoutEditorContext.tsx";
 import { useBoardShortcuts } from "../../hooks/useBoardShortcuts.ts";
+import WorkstationToolbar from "../../components/line-balancing/board/WorkstationToolbar.tsx";
+import RemoveWorkstationDialog from "../../components/line-balancing/board/RemoveWorkstationDialog.tsx";
+import WorkstationDrawer from "../../components/line-balancing/drawers/WorkstationDrawer.tsx";
+import SupportDrawer from "../../components/line-balancing/drawers/SupportDrawer.tsx";
+import SettingsDrawer from "../../components/line-balancing/drawers/SettingsDrawer.tsx";
+import RenumberDrawer from "../../components/line-balancing/drawers/RenumberDrawer.tsx";
+import OperatorPicker from "../../components/line-balancing/drawers/OperatorPicker.tsx";
+import MergeDrawer from "../../components/line-balancing/drawers/MergeDrawer.tsx";
+import GroupDrawer from "../../components/line-balancing/drawers/GroupDrawer.tsx";
+import SplitAvDrawer from "../../components/line-balancing/drawers/SplitAvDrawer.tsx";
+import { LINE_BALANCING_DATASET } from "../../static-data/line-balancing/index.ts";
 
 function Announcer() {
   const { announcement } = useBoard();
@@ -32,6 +43,21 @@ function KeyboardHelp() {
   );
 }
 
+function Drawers() {
+  const { drawer } = useBoard();
+  if (!drawer) return null;
+  switch (drawer.kind) {
+    case "ws": return <WorkstationDrawer key={drawer.wsId} wsId={drawer.wsId} {...(drawer.focus ? { focus: drawer.focus } : {})} />;
+    case "support": return <SupportDrawer key={drawer.wsId} wsId={drawer.wsId} />;
+    case "settings": return <SettingsDrawer />;
+    case "renumber": return <RenumberDrawer />;
+    case "operator": return <OperatorPicker key={`${drawer.wsId}-${drawer.scope ?? ""}`} wsId={drawer.wsId} {...(drawer.scope ? { initialScope: drawer.scope } : {})} />;
+    case "merge": return <MergeDrawer {...(drawer.preselect ? { preselect: drawer.preselect } : {})} />;
+    case "group": return <GroupDrawer key={drawer.wsId} wsId={drawer.wsId} {...(drawer.section ? { section: drawer.section } : {})} {...(drawer.preselect ? { preselect: drawer.preselect } : {})} />;
+    case "splitAv": return <SplitAvDrawer key={drawer.wsId} wsId={drawer.wsId} />;
+  }
+}
+
 function Board() {
   const ed = useLayoutEditor();
   useBoardShortcuts(ed.editable, { undo: ed.undo, redo: ed.redo, save: () => void (ed.dirty && ed.save()) });
@@ -41,12 +67,16 @@ function Board() {
       <EditorNotices />
       <KpiStrip />
       {ed.editable && <KeyboardHelp />}
+      <WorkstationToolbar />
+      <datalist id="machine-types-toolbar">{LINE_BALANCING_DATASET.machineTypes.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}</datalist>
       <BulkBar />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0"><WorkstationGrid /></div>
         <div className="min-w-0 xl:sticky xl:top-16 xl:max-h-[calc(100vh-5rem)] xl:overflow-y-auto"><ConstraintPanel /></div>
       </div>
       <OBTable />
+      <Drawers />
+      <RemoveWorkstationDialog />
       <ChooseSourceDialog />
       <ConflictDialog />
       <Announcer />

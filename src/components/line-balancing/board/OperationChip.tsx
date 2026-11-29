@@ -27,6 +27,7 @@ export default function OperationChip({ chip, ws, targets }: { chip: ChipView; w
           label: `Also on WS${t.no} (split)`,
           onSelect: () => board.perform({ kind: "assignOperation", seq: chip.seq, wsId: t.id }, `Added operation ${chip.seq} to WS${t.no} as a split`),
         })),
+        ...groupItems(ws, chip.seq, board),
         { key: "unassign", label: `Unassign from WS${ws.no}`, danger: true, onSelect: () => board.perform({ kind: "unassignOperation", seq: chip.seq, wsId: ws.id }, `Unassigned operation ${chip.seq} from WS${ws.no}`) },
       ]
     : [];
@@ -89,6 +90,14 @@ function ChipBody({ chip, supportMode }: { chip: ChipView; supportMode: "minutes
       {chip.groupLabel && <span className="inline-block rounded bg-violet-100 px-1 text-[10px] font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300">group {chip.groupLabel}</span>}
     </span>
   );
+}
+
+/** Ungroup the chip's group (one undo step). */
+function groupItems(ws: Workstation, seq: number, board: ReturnType<typeof useBoard>): MenuItem[] {
+  const g = ws.groups.assign.find((x) => x.seqs.includes(seq));
+  if (!g) return [];
+  const name = g.groupName ?? g.gid;
+  return [{ key: `ungroup-${g.gid}`, label: `Ungroup "${name}"`, onSelect: () => board.perform({ kind: "ungroupOperations", wsId: ws.id, section: "assign", gid: g.gid }, `Ungrouped ${name} on WS${ws.no}`) }];
 }
 
 function useChipContext() {

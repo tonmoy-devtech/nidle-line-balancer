@@ -1,6 +1,8 @@
 import { memo } from "react";
 import { AlertTriangle, CheckCircle2, Info, Link2, UserX } from "lucide-react";
 import OperationChip from "./OperationChip.tsx";
+import MoveToMenu from "./MoveToMenu.tsx";
+import { useRequestRemoval } from "./RemoveWorkstationDialog.tsx";
 import { useBoard } from "./BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { formatKpi } from "../../../utils/line-balancing/kpiFormat.ts";
@@ -21,6 +23,7 @@ const CONTROL = { over: "Over UCL", under: "Under LCL", within: "Within limits" 
 function WorkstationCardImpl({ view, targets, operatorName }: { view: WorkstationView; targets: Workstation[]; operatorName: string | null }) {
   const { editable } = useLayoutEditor();
   const board = useBoard();
+  const requestRemoval = useRequestRemoval();
   const { ws, metrics, errors, notices, assigned, support, reviews, empty } = view;
   const check = metrics?.minuteCheck;
   const hovered = board.hover?.wsId === ws.id && board.source !== null;
@@ -86,13 +89,30 @@ function WorkstationCardImpl({ view, targets, operatorName }: { view: Workstatio
           {metrics?.controlStatus && metrics.controlStatus !== "within" && (
             <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{CONTROL[metrics.controlStatus]}</span>
           )}
-          {reviews.length > 0 && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 dark:bg-violet-500/15 dark:text-violet-300">M-SMV to confirm</span>}
+          {reviews.length > 0 && (
+            <button type="button" onClick={() => board.openDrawer({ kind: "ws", wsId: ws.id, focus: reviews[0] })} className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 hover:underline dark:bg-violet-500/15 dark:text-violet-300">M-SMV to confirm</button>
+          )}
+          <MoveToMenu
+            label={`WS${ws.no} actions`}
+            items={[
+              { key: "details", label: editable ? "Details & minutes…" : "Details…", onSelect: () => board.openDrawer({ kind: "ws", wsId: ws.id }) },
+              { key: "support", label: "Support…", onSelect: () => board.openDrawer({ kind: "support", wsId: ws.id }) },
+              ...(editable ? [{ key: "operator", label: "Operator…", onSelect: () => board.openDrawer({ kind: "operator", wsId: ws.id }) }] : []),
+              { key: "groups", label: "Operation groups…", onSelect: () => board.openDrawer({ kind: "group", wsId: ws.id }) },
+              ...(editable && view.unit?.kind !== "merged" ? [{ key: "merge", label: `Merge WS${ws.no} with…`, onSelect: () => board.openDrawer({ kind: "merge", preselect: [ws.id] }) }] : []),
+              ...(editable ? [{ key: "remove", label: `Remove WS${ws.no}…`, danger: true, onSelect: () => requestRemoval(ws.id) }] : []),
+            ]}
+          />
         </div>
       </header>
 
       <div className="space-y-2 px-3 py-2">
         <p className="flex items-center gap-1 text-xs">
-          {operatorName ? <span className="font-medium">{operatorName}</span> : <span className="flex items-center gap-1 text-gray-500"><UserX size={12} aria-hidden /> unstaffed</span>}
+          {editable ? (
+            <button type="button" onClick={() => board.openDrawer({ kind: "operator", wsId: ws.id })} className="flex items-center gap-1 rounded text-left hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7367f0]" aria-label={`Operator of WS${ws.no}: ${operatorName ?? "unstaffed"}. Change operator`}>
+              {operatorName ? <span className="font-medium">{operatorName}</span> : <span className="flex items-center gap-1 text-gray-500"><UserX size={12} aria-hidden /> unstaffed — assign</span>}
+            </button>
+          ) : operatorName ? <span className="font-medium">{operatorName}</span> : <span className="flex items-center gap-1 text-gray-500"><UserX size={12} aria-hidden /> unstaffed</span>}
           {ws.deviceId && <span className="text-gray-500 dark:text-gray-400">· device {ws.deviceId}</span>}
         </p>
 

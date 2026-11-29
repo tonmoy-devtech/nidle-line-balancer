@@ -11,6 +11,9 @@ export default function BulkBar() {
   const n = selectionSize(board.selection);
   if (!editable || n === 0) return null;
   const targets = [...doc.layout.workstations].sort((a, b) => a.no - b.no);
+  // "Group…" when every selected item is an assigned chip on one workstation (≥ 2).
+  const chipWs = [...new Set(board.selection.chips.map((c) => c.wsId))];
+  const sameWs = board.selection.ops.length === 0 && board.selection.chips.length >= 2 && chipWs.length === 1 ? (chipWs[0] as string) : null;
   const run = (r: ReturnType<typeof bulkUnassign>, text: string) => {
     if (!r.ok) return board.announce(`Not changed: ${r.error}`);
     if (board.perform(r.edit, text)) board.clearSelection();
@@ -24,6 +27,9 @@ export default function BulkBar() {
         items={targets.map((t) => ({ key: t.id, label: `WS${t.no}${t.mcType ? ` (${t.mcType})` : ""}`, onSelect: () => run(bulkMove(doc.layout, board.selection, t.id), `Moved ${n} selected to WS${t.no}`) }))}
       />
       <button type="button" className={ui.buttonSecondary} onClick={() => run(bulkUnassign(doc.layout, board.selection), `Unassigned ${n} selected`)}>Unassign selected</button>
+      {sameWs && (
+        <button type="button" className={ui.buttonSecondary} onClick={() => board.openDrawer({ kind: "group", wsId: sameWs, section: "assign", preselect: board.selection.chips.map((c) => c.seq) })}>Group…</button>
+      )}
       <button type="button" className="text-xs underline" onClick={board.clearSelection}>Clear selection</button>
     </div>
   );
