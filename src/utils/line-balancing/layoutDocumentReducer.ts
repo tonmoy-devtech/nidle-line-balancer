@@ -30,6 +30,7 @@ export interface EditorState {
 export type EditorAction =
   | { type: "edit"; edit: LayoutEdit; at: string }
   | { type: "confirmManualSmv"; wsId: string; section: SectionKind; at: string }
+  | { type: "rename"; name: string }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "load"; doc: LayoutDocument }
@@ -39,9 +40,10 @@ export const contentOf = (doc: LayoutDocument): DocumentContent => ({
   layout: doc.layout,
   manualSmvReviews: doc.manualSmvReviews,
   changeLog: doc.changeLog,
+  name: doc.name,
 });
 
-export const editorContentKey = (doc: LayoutDocument): string => canonicalJson({ ...contentOf(doc), name: doc.name });
+export const editorContentKey = (doc: LayoutDocument): string => canonicalJson(contentOf(doc));
 
 export function initEditor(doc: LayoutDocument): EditorState {
   return { doc, past: [], future: [], savedKey: editorContentKey(doc), lastEffects: [], lastError: null };
@@ -145,6 +147,23 @@ export function layoutDocumentReducer(state: EditorState, action: EditorAction):
         past: pushHistory(state),
         future: [],
         lastEffects: [],
+        lastError: null,
+      };
+    }
+
+    case "rename": {
+      if (state.doc.status === "approved") {
+        return { ...state, lastEffects: [], lastError: { code: "IMMUTABLE", reason: "This version is approved and cannot be renamed. Create a draft to edit it." } };
+      }
+      // Kept exactly as typed; only a blank name is refused (a layout needs a name).
+      if (action.name.trim() === "") return { ...state, lastEffects: [], lastError: { code: "INVALID_ARGUMENT", reason: "Enter a layout name." } };
+      if (action.name === state.doc.name) return { ...state, lastError: null };
+      return {
+        ...state,
+        doc: { ...state.doc, name: action.name },
+        past: pushHistory(state),
+        future: [],
+        lastEffects: [{ kind: "note", message: `Renamed to "${action.name}".` }],
         lastError: null,
       };
     }

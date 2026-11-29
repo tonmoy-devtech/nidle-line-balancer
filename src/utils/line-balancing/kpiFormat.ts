@@ -26,6 +26,21 @@ export const KPI_DEFINITIONS = {
   historyBackedSharePct: { label: "History-backed allocations", unit: "%", decimals: 0 },
   minimumMP: { label: "Minimum MP (F5, reference)", unit: "persons", decimals: 0 },
   targetOutput: { label: "Target output", unit: "pcs/hr", decimals: 2 },
+  // Phase 4d board
+  plannedMP: { label: "Planned MP", unit: "persons", decimals: 0 },
+  distinctOperators: { label: "Operators", unit: "", decimals: 0 },
+  unstaffedPositions: { label: "Unstaffed positions", unit: "", decimals: 0 },
+  pitchTime: { label: "CL (pitch time)", unit: "min/pc", decimals: 3 },
+  ucl: { label: "UCL", unit: "min/pc", decimals: 3 },
+  lcl: { label: "LCL", unit: "min/pc", decimals: 3 },
+  taktTime: { label: "Takt time", unit: "min/pc", decimals: 3 },
+  plannedLineEfficiencyPct: { label: "Line efficiency (planned)", unit: "%", decimals: 1 },
+  totalAMan: { label: "Σ A.MAN", unit: "", decimals: 2 },
+  totalRMan: { label: "Σ R.MAN", unit: "", decimals: 2 },
+  load: { label: "Load", unit: "min/pc", decimals: 3 },
+  minutes: { label: "Minutes", unit: "min/hr", decimals: 2 },
+  rate: { label: "Rate", unit: "pcs/hr", decimals: 1 },
+  man: { label: "Manpower", unit: "", decimals: 2 },
 } as const satisfies Record<string, KpiDefinition>;
 
 export type KpiKey = keyof typeof KPI_DEFINITIONS;

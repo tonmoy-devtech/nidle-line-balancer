@@ -61,7 +61,9 @@ export type LayoutEdit =
   | { kind: "unmergeWorkstations"; wsId: string }
   | { kind: "groupOperations"; wsId: string; section: SectionKind; seqs: number[]; groupName?: string }
   | { kind: "ungroupOperations"; wsId: string; section: SectionKind; gid: string }
-  | { kind: "updateSettings"; patch: Partial<LayoutSettings> };
+  | { kind: "updateSettings"; patch: Partial<LayoutSettings> }
+  /** Phase 4d: several edits as ONE atomic, undoable step (all or nothing). */
+  | { kind: "batch"; label: string; edits: LayoutEdit[] };
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -453,10 +455,31 @@ export function updateSettings(layout: LayoutInput, a: { patch: Partial<LayoutSe
   return done({ ...layout, settings }, effects);
 }
 
+/**
+ * Applies `edits` in order to successive layouts. All or nothing: the first
+ * refused edit refuses the whole batch and the input is returned untouched.
+ * Effects (including D9 Manual SMV effects) are concatenated in order.
+ */
+export function applyBatch(layout: LayoutInput, a: { label: string; edits: readonly LayoutEdit[] }): EditResult {
+  if (a.edits.length === 0) return err("INVALID_ARGUMENT", "Nothing to change.");
+  let current = layout;
+  const effects: EditEffect[] = [];
+  for (const [i, edit] of a.edits.entries()) {
+    const r = applyEdit(current, edit);
+    if (!r.ok) {
+      return a.edits.length === 1 ? r : err(r.code, `${a.label}: step ${i + 1} of ${a.edits.length} was refused, so nothing was changed. ${r.reason}`);
+    }
+    current = r.layout;
+    effects.push(...r.effects);
+  }
+  return done(current, effects);
+}
+
 /** Dispatcher used by the document reducer. */
 export function applyEdit(layout: LayoutInput, edit: LayoutEdit): EditResult {
   try {
     switch (edit.kind) {
+      case "batch": return applyBatch(layout, edit);
       case "assignOperation": return assignOperation(layout, edit);
       case "unassignOperation": return unassignOperation(layout, edit);
       case "moveOperation": return moveOperation(layout, edit);

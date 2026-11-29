@@ -16,6 +16,7 @@ export function useLayoutDocument(initial: LayoutDocument) {
   const redo = useCallback(() => dispatch({ type: "redo" }), []);
   const load = useCallback((doc: LayoutDocument) => dispatch({ type: "load", doc }), []);
   const markSaved = useCallback((doc: LayoutDocument) => dispatch({ type: "saved", doc }), []);
+  const rename = useCallback((name: string) => dispatch({ type: "rename", name }), []);
   const dirty = useMemo(() => isDirty(state), [state]);
   return {
     doc: state.doc,
@@ -30,5 +31,6 @@ export function useLayoutDocument(initial: LayoutDocument) {
     redo,
     load,
     markSaved,
+    rename,
   };
 }

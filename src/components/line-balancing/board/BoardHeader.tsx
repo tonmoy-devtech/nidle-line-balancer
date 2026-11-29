@@ -1,0 +1,91 @@
+import { useEffect, useState } from "react";
+import { Loader2, Pencil, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import * as ui from "../../common/uiClasses.ts";
+import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
+import { layoutPath } from "../../../utils/app/navigation.ts";
+import { OBJECTIVE_LABELS } from "../../../utils/line-balancing/optimizer/objectives.ts";
+
+const originText = (kind: string) => (kind in OBJECTIVE_LABELS ? `AI Suggest: ${OBJECTIVE_LABELS[kind as keyof typeof OBJECTIVE_LABELS]}` : kind === "manual" ? "Manual start" : kind === "restore" ? "Restored / edited version" : kind);
+
+/** Name (D18 rename), version, undo / redo, save. */
+export default function BoardHeader() {
+  const ed = useLayoutEditor();
+  const { doc, loaded, editable, approved } = ed;
+  const [renaming, setRenaming] = useState(false);
+  const [text, setText] = useState(doc.name);
+  const [nameError, setNameError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!renaming) setText(doc.name);
+  }, [doc.name, renaming]);
+
+  const commitRename = () => {
+    if (text.trim() === "") return setNameError("Enter a layout name.");
+    setNameError(null);
+    ed.rename(text);
+    setRenaming(false);
+  };
+
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        {renaming ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="layout-name">Layout name</label>
+            <input
+              id="layout-name"
+              autoFocus
+              className={`${ui.input} w-72 max-w-full ${nameError ? ui.inputError : ""}`}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitRename();
+                if (e.key === "Escape") {
+                  setRenaming(false);
+                  setNameError(null);
+                }
+              }}
+              aria-invalid={!!nameError}
+              aria-describedby={nameError ? "layout-name-error" : undefined}
+            />
+            <button type="button" className={ui.buttonPrimary} onClick={commitRename}>Rename</button>
+            <button type="button" className={ui.buttonSecondary} onClick={() => { setRenaming(false); setNameError(null); }}>Cancel</button>
+            {nameError && <p id="layout-name-error" className={`${ui.fieldError} w-full`}>{nameError}</p>}
+          </div>
+        ) : (
+          <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold text-gray-900 dark:text-gray-100">
+            <span className="break-all">{doc.name}</span>
+            {editable && (
+              <button type="button" className="rounded p-1 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700" onClick={() => setRenaming(true)} aria-label="Rename layout" title="Rename (undoable)">
+                <Pencil size={14} aria-hidden />
+              </button>
+            )}
+          </h1>
+        )}
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          {doc.styleLabel} · {doc.lineId} · v{doc.versionNo} ({doc.status}{loaded.archived ? ", archived" : ""}) · rev {doc.revision} · {originText(doc.origin.kind)}
+          {loaded.migratedFrom !== null && ` · read from schema v${loaded.migratedFrom}`}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {!approved && !ed.phone && (
+          <>
+            <button type="button" className={ui.buttonSecondary} onClick={ed.undo} disabled={!ed.canUndo || !editable} title="Undo (Ctrl+Z)" aria-label="Undo">
+              <Undo2 size={14} aria-hidden /> <span className="hidden md:inline">Undo</span>
+            </button>
+            <button type="button" className={ui.buttonSecondary} onClick={ed.redo} disabled={!ed.canRedo || !editable} title="Redo (Ctrl+Shift+Z / Ctrl+Y)" aria-label="Redo">
+              <Redo2 size={14} aria-hidden /> <span className="hidden md:inline">Redo</span>
+            </button>
+            <button type="button" className={ui.buttonPrimary} onClick={() => void ed.save()} disabled={!ed.dirty || ed.saveStatus.kind === "saving"} title="Save (Ctrl+S)">
+              {ed.saveStatus.kind === "saving" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Save size={14} aria-hidden />}
+              Save{ed.dirty ? " •" : ""}
+            </button>
+          </>
+        )}
+        <Link to={layoutPath(doc.versionId, "suggest")} className={ui.buttonSecondary} title="AI Suggest for this layout (Phase 4d-5)">
+          <Sparkles size={14} aria-hidden /> AI Suggest
+        </Link>
+      </div>
+    </header>
+  );
+}

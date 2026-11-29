@@ -2,7 +2,7 @@
 // utils/app/navigation.ts so the sidebar, titles and routes never disagree.
 // Pages are lazy-loaded (Phase 4c, D4); RootLayout holds the Suspense boundary.
 import { lazy } from "react";
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import RootLayout from "./layouts/RootLayout.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import RouteError from "./pages/RouteError.tsx";
@@ -12,6 +12,7 @@ const Dashboard = lazy(() => import("./pages/line-balancing/Dashboard.tsx"));
 const LayoutWizard = lazy(() => import("./pages/line-balancing/LayoutWizard.tsx"));
 const SavedLayouts = lazy(() => import("./pages/line-balancing/SavedLayouts.tsx"));
 const SuggestResults = lazy(() => import("./pages/line-balancing/SuggestResults.tsx"));
+const LayoutEditorRoute = lazy(() => import("./pages/line-balancing/LayoutEditorRoute.tsx"));
 const LayoutBoard = lazy(() => import("./pages/line-balancing/LayoutBoard.tsx"));
 const LayoutAnalytics = lazy(() => import("./pages/line-balancing/LayoutAnalytics.tsx"));
 const LayoutReview = lazy(() => import("./pages/line-balancing/LayoutReview.tsx"));
@@ -28,8 +29,16 @@ export const router = createBrowserRouter([
       { index: true, element: <Dashboard /> },
       { path: ROUTES.newLayout.path, element: <LayoutWizard /> },
       { path: ROUTES.savedLayouts.path, element: <SavedLayouts /> },
-      { path: ROUTES.suggest.path, element: <SuggestResults /> },
-      { path: ROUTES.board.path, element: <LayoutBoard /> },
+      // Phase 4d (D12): one editor state per open version, shared by its board and AI Suggest views.
+      {
+        path: "/layouts/:id",
+        element: <LayoutEditorRoute />,
+        children: [
+          { index: true, element: <Navigate to="board" replace /> },
+          { path: "board", element: <LayoutBoard /> },
+          { path: "suggest", element: <SuggestResults /> },
+        ],
+      },
       { path: ROUTES.analytics.path, element: <LayoutAnalytics /> },
       { path: ROUTES.review.path, element: <LayoutReview /> },
       { path: ROUTES.settings.path, element: <RulesSettings /> },

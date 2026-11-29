@@ -1,0 +1,30 @@
+import { useBoard } from "./BoardInteraction.tsx";
+import MoveToMenu from "./MoveToMenu.tsx";
+import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
+import { bulkMove, bulkUnassign, selectionSize } from "../../../utils/line-balancing/board/boardEdits.ts";
+import * as ui from "../../common/uiClasses.ts";
+
+/** Bulk actions on the selected operations: each is one atomic, undoable batch. */
+export default function BulkBar() {
+  const { doc, editable } = useLayoutEditor();
+  const board = useBoard();
+  const n = selectionSize(board.selection);
+  if (!editable || n === 0) return null;
+  const targets = [...doc.layout.workstations].sort((a, b) => a.no - b.no);
+  const run = (r: ReturnType<typeof bulkUnassign>, text: string) => {
+    if (!r.ok) return board.announce(`Not changed: ${r.error}`);
+    if (board.perform(r.edit, text)) board.clearSelection();
+  };
+  return (
+    <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-[#7367f0]/40 bg-[#7367f0]/10 px-3 py-2 text-sm" role="region" aria-label="Bulk actions">
+      <span className="font-medium">{n} selected</span>
+      <MoveToMenu
+        compact={false}
+        label="Move selected to…"
+        items={targets.map((t) => ({ key: t.id, label: `WS${t.no}${t.mcType ? ` (${t.mcType})` : ""}`, onSelect: () => run(bulkMove(doc.layout, board.selection, t.id), `Moved ${n} selected to WS${t.no}`) }))}
+      />
+      <button type="button" className={ui.buttonSecondary} onClick={() => run(bulkUnassign(doc.layout, board.selection), `Unassigned ${n} selected`)}>Unassign selected</button>
+      <button type="button" className="text-xs underline" onClick={board.clearSelection}>Clear selection</button>
+    </div>
+  );
+}

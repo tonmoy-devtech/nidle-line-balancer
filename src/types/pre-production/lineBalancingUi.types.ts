@@ -137,11 +137,13 @@ export interface LayoutDocument {
   updatedAt: string;
 }
 
-/** Fields an editor may change; everything else is version metadata. */
+/** Fields an editor may change (and undo / redo restores); everything else is version metadata. */
 export interface DocumentContent {
   layout: LayoutInput;
   manualSmvReviews: ManualSmvReview[];
   changeLog: ChangeLogEntry[];
+  /** Phase 4d D18: renaming is undoable and saved with `saveDraft` (no new version). */
+  name: string;
 }
 
 // ─── Repository results ─────────────────────────────────────────────────────
