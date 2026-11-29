@@ -23,7 +23,7 @@ export const ROUTES = {
   dashboard: { key: "dashboard", path: "/", title: "Dashboard", phase: "4f", screen: 1, description: "Recent layouts, approved-layout KPIs and a quick start." },
   newLayout: { key: "newLayout", path: "/layouts/new", title: "New layout", phase: "4c", screen: 2, description: "Four steps: style & line, operations, resources, then AI Suggest or manual start." },
   savedLayouts: { key: "savedLayouts", path: "/layouts", title: "Saved layouts", phase: "4f", screen: 13, description: "Every layout with its versions, status and feasibility." },
-  suggest: { key: "suggest", path: "/layouts/:id/suggest", title: "AI Suggest", phase: "4d", screen: 5, description: "AI Suggest for a saved layout, into a new version (with the board). New layouts run AI Suggest in the wizard's step 4." },
+  suggest: { key: "suggest", path: "/layouts/:id/suggest", title: "AI Suggest", phase: "4d", screen: 5, description: "AI Suggest for a saved layout: run on its stored data and current settings, apply an alternative to the draft (one undo step). New layouts run AI Suggest in the wizard's step 4." },
   board: { key: "board", path: "/layouts/:id/board", title: "Layout board", phase: "4d", screen: 7, description: "Manual editing with live KPIs, constraint checks and explanations." },
   analytics: { key: "analytics", path: "/layouts/:id/analytics", title: "KPI & workload analytics", phase: "4e", screen: 11, description: "Control charts, workstation loads, utilisation and skill heat-map." },
   review: { key: "review", path: "/layouts/:id/review", title: "Review & approve", phase: "4f", screen: 12, description: "Feasibility checklist, open warnings and the approval record." },

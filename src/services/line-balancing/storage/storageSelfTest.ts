@@ -199,6 +199,55 @@ export async function runStorageSelfTest(rawStore: KeyValueStore, options: SelfT
     return `${readable.length} records restored byte for byte; a changed file was rejected by the checksum.`;
   });
 
+  await step("Schema v1 records migrate to v2; approved v1 records are never rewritten", () => {
+    // Phase 4d-5 (G9): the first real migration, on real storage. A v1 record is a
+    // current document with schemaVersion 1 (v2 only added optional fields).
+    const svc = core();
+    const listed = svc.list();
+    check(listed.ok, "listing failed");
+    if (!listed.ok) return "";
+    const draftSummary = listed.value.summaries.find((x) => x.status === "draft");
+    const approvedSummary = listed.value.summaries.find((x) => x.status === "approved");
+    check(!!draftSummary && !!approvedSummary, "need a stored draft and an approved version");
+    if (!draftSummary || !approvedSummary) return "";
+    const asV1 = (versionId: string, name: string) => {
+      const g = svc.get(versionId);
+      check(g.ok, `could not read ${versionId}`);
+      if (!g.ok) throw new Error("unreachable");
+      const record = { ...structuredClone(g.value.doc), schemaVersion: 1, layoutId: randomId(), versionId: randomId(), name };
+      return { record, text: JSON.stringify(record), fingerprint: evaluationFingerprint(evaluateDocument(g.value.doc)) };
+    };
+    const draft = asV1(draftSummary.versionId, "Self-test v1 draft");
+    const approved = asV1(approvedSummary.versionId, "Self-test v1 approved");
+    const keyOf = (id: string) => `${prefix}layout.${id}`;
+    store.setItem(keyOf(draft.record.versionId), draft.text);
+    store.setItem(keyOf(approved.record.versionId), approved.text);
+
+    const fresh = core();
+    const relisted = fresh.list();
+    check(relisted.ok, "listing failed after writing v1 records");
+    const loaded = fresh.get(draft.record.versionId);
+    check(loaded.ok, `the v1 draft could not be read: ${loaded.ok ? "" : loaded.error.message}`);
+    if (!loaded.ok) return "";
+    check(loaded.value.migratedFrom === 1 && loaded.value.doc.schemaVersion === 2, "the v1 draft was not read as migrated v2");
+    check(canonicalJson({ ...loaded.value.doc, schemaVersion: 1 }) === canonicalJson(draft.record), "the migrated document differs from the v1 record (apart from the version)");
+    check(evaluationFingerprint(evaluateDocument(loaded.value.doc)) === draft.fingerprint, "the engine result changed after migration");
+
+    const saved = fresh.saveDraft({ ...loaded.value.doc, name: "Self-test v1 draft (saved as v2)" }, loaded.value.doc.revision);
+    check(saved.ok && saved.value.status === "saved", `saving the migrated draft failed: ${saved.ok ? saved.value.status : saved.error.message}`);
+    const storedDraft = JSON.parse(store.getItem(keyOf(draft.record.versionId)) ?? "{}") as { schemaVersion?: unknown };
+    check(storedDraft.schemaVersion === 2, "the saved draft was not written as v2");
+    check(store.getItem(`${prefix}backup.premigration.${draft.record.versionId}`) === draft.text, "the pre-migration backup does not hold the original v1 text");
+
+    const approvedLoaded = fresh.get(approved.record.versionId);
+    check(approvedLoaded.ok && approvedLoaded.value.migratedFrom === 1, "the approved v1 record was not read as migrated");
+    const edit = fresh.createDraftFrom(approved.record.versionId, "edit");
+    check(edit.ok && edit.value.schemaVersion === 2, "the draft created from the approved v1 record is not v2");
+    fresh.exportBackup();
+    check(store.getItem(keyOf(approved.record.versionId)) === approved.text, "the approved v1 record's bytes changed");
+    return "v1 draft read as v2 with identical content and engine result; saved as v2 with the original kept as a pre-migration backup; approved v1 record byte-identical after read, edit-draft and export.";
+  });
+
   await step("Storage full: the write is refused and nothing changes", () => {
     const svc = core();
     const base = created.map((c) => c.doc).find((d) => {

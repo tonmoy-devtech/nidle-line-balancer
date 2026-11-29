@@ -1,4 +1,6 @@
-// ─── Layout document schema v1 (Phase 4b) ───────────────────────────────────
+// ─── Layout document schema v2 (Phase 4b; v2 in Phase 4d-5) ─────────────────
+// v2 = v1 + change-log kind "suggestApplied" + optional workstation
+// `techDetails`. Older records are migrated in memory (storage/migrations.ts).
 // Structure only: shapes, types, finite numbers, enums. Business ranges (Av,
 // support > Av, NPT …) are the engine's job and appear as warnings.
 // Every object is .strict(): unknown fields are rejected and reported, never
@@ -51,6 +53,24 @@ const wsGroup = z
   })
   .strict();
 
+/** v3 technical details: 12 optional text fields; unknown keys rejected. */
+const techDetails = z
+  .object({
+    method: z.string().optional(),
+    pressureFoot: z.string().optional(),
+    feedDog: z.string().optional(),
+    needlePlate: z.string().optional(),
+    needleSize: z.string().optional(),
+    needlePoint: z.string().optional(),
+    needleThread: z.string().optional(),
+    bobinThread: z.string().optional(),
+    directIssuePcs: z.string().optional(),
+    pieceFlow: z.string().optional(),
+    rpm: z.string().optional(),
+    notes: z.string().optional(),
+  })
+  .strict();
+
 const workstation = z
   .object({
     id: z.string(),
@@ -65,6 +85,7 @@ const workstation = z
     supportOps: z.array(opRef),
     groups: z.object({ assign: z.array(wsGroup), support: z.array(wsGroup) }).strict(),
     supportPcsTotal: num.optional(),
+    techDetails: techDetails.optional(),
   })
   .strict();
 
@@ -142,7 +163,7 @@ const kpiSnapshot = z
 
 export const layoutDocumentSchema = z
   .object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     layoutId: id,
     versionId: id,
     versionNo: int.positive(),
@@ -184,6 +205,7 @@ export const layoutDocumentSchema = z
             "manualSmvReplaced",
             "manualSmvReviewCleared",
             "manualSmvDropped",
+            "suggestApplied",
           ]),
           message: z.string(),
           wsId: z.string().nullable(),
@@ -234,7 +256,7 @@ export function formatZodIssues(error: z.ZodError): string[] {
 export type ValidationResult = { ok: true; doc: LayoutDocument } | { ok: false; issues: string[] };
 
 /**
- * Validates an unknown value as a schema-v1 document. On success it returns
+ * Validates an unknown value as a document of the current schema (v2). On success it returns
  * the INPUT object, not zod's rebuilt copy: zod reorders keys to the schema
  * order, which would change the stored bytes. The schema has no transforms or
  * defaults and is strict, so a value that passes is already exactly a document.

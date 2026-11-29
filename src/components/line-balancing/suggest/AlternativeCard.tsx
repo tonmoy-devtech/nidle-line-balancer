@@ -13,10 +13,14 @@ interface Props {
   openDisabledReason: string | null;
   busy: boolean;
   onOpen: () => void;
+  /** Action button text (4c wizard: "Open on board"; 4d-5 saved layout: "Apply to this draft…"). */
+  actionLabel?: string;
+  /** Where a user-entered target comes from, for the derived-target note. */
+  targetSource?: string;
 }
 
 /** One AI Suggest alternative. Every number is an engine value, rounded for display only. */
-export default function AlternativeCard({ alt, target, canOpen, openDisabledReason, busy, onOpen }: Props) {
+export default function AlternativeCard({ alt, target, canOpen, openDisabledReason, busy, onOpen, actionLabel = "Open on board", targetSource = "step 3" }: Props) {
   const k = alt.evaluation?.metrics.kpis;
   const rows: { key: KpiKey; value: number | null | undefined; text?: string }[] = k
     ? [
@@ -47,8 +51,8 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
             <Info size={14} className="mr-1 inline" aria-hidden />
             Target: <b>{formatKpi("targetOutput", target.value)}</b>
             {target.kind === "derived"
-              ? <> — derived from Maximum Output's predicted output, <b>not a target you entered</b>. Enter a target in step 3 to use your own.</>
-              : " (entered in step 3)."}
+              ? <> — derived from Maximum Output's predicted output, <b>not a target you entered</b>. Enter a target in {targetSource} to use your own.</>
+              : ` (entered in ${targetSource}).`}
           </p>
         )}
 
@@ -73,7 +77,7 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
       {alt.status === "ok" && (
         <footer className="border-t border-gray-200 px-4 py-3 dark:border-gray-700">
           <button type="button" className={`${ui.buttonPrimary} w-full`} onClick={onOpen} disabled={!canOpen || busy} title={openDisabledReason ?? undefined}>
-            <ExternalLink size={14} aria-hidden /> Open on board
+            <ExternalLink size={14} aria-hidden /> {actionLabel}
           </button>
           {openDisabledReason && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{openDisabledReason}</p>}
         </footer>

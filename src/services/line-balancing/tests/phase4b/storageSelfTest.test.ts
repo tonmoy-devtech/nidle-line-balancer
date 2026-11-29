@@ -9,7 +9,7 @@ describe("Phase 4b — storage self-test", () => {
     const store = createMemoryStore({ "nlb.theme": "dark", "nlb.layout.mine": "{\"keep\":true}" }, { quotaChars: 5_000_000 });
     const steps = await runStorageSelfTest(store);
     for (const s of steps) assert.equal(s.pass, true, `${s.name}: ${s.detail}`);
-    assert.equal(steps.length, 7);
+    assert.equal(steps.length, 8); // 7 Phase 4b steps + the 4d-5 v1→v2 migration step (G9)
     assert.deepEqual(store.snapshot(), { "nlb.theme": "dark", "nlb.layout.mine": "{\"keep\":true}" });
     assert.equal(store.keys().some((k) => k.startsWith(SELF_TEST_PREFIX)), false);
   });

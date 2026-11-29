@@ -6,6 +6,7 @@ import { useRequestRemoval } from "./RemoveWorkstationDialog.tsx";
 import { useBoard } from "./BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { formatKpi } from "../../../utils/line-balancing/kpiFormat.ts";
+import { techDetailCount } from "../../../utils/line-balancing/techDetails.ts";
 import type { WorkstationView } from "../../../utils/line-balancing/board/boardSelectors.ts";
 import type { Workstation } from "../../../types/pre-production/lineBalancing.types.ts";
 
@@ -91,6 +92,9 @@ function WorkstationCardImpl({ view, targets, operatorName }: { view: Workstatio
           )}
           {reviews.length > 0 && (
             <button type="button" onClick={() => board.openDrawer({ kind: "ws", wsId: ws.id, focus: reviews[0] })} className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 hover:underline dark:bg-violet-500/15 dark:text-violet-300">M-SMV to confirm</button>
+          )}
+          {techDetailCount(ws) > 0 && (
+            <button type="button" onClick={() => board.openDrawer({ kind: "ws", wsId: ws.id })} aria-label={`WS${ws.no} technical details: ${techDetailCount(ws)} field(s) set. Open details`} title="Technical details set" className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 hover:underline dark:bg-sky-500/15 dark:text-sky-300">Tech {techDetailCount(ws)}</button>
           )}
           <MoveToMenu
             label={`WS${ws.no} actions`}

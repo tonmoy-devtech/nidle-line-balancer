@@ -1,10 +1,10 @@
 // Phase 4b — schema versions and migrations (C1–C7), with synthetic registries.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readParsedRecord, readRecordText, type DocumentCodec, type RawRecord } from "../../storage/migrations.ts";
+import { LAYOUT_DOCUMENT_CODEC, readParsedRecord, readRecordText, type DocumentCodec, type RawRecord } from "../../storage/migrations.ts";
 import { validateLayoutDocument } from "../../../../schemas/line-balancing/layoutDocument.schema.ts";
 import { allFeaturesDoc, feasibleDoc, setup } from "../../../../utils/line-balancing/tests/phase4b/phase4bFixtures.ts";
-import type { LayoutDocument } from "../../../../types/pre-production/lineBalancingUi.types.ts";
+import { CURRENT_SCHEMA_VERSION, type LayoutDocument } from "../../../../types/pre-production/lineBalancingUi.types.ts";
 
 // ── C1–C5: a synthetic three-version chain ──────────────────────────────────
 interface V3 { schemaVersion: 3; id: string; quantity: number; unit: "pcs" }
@@ -83,85 +83,94 @@ describe("Phase 4b — C migration mechanics (synthetic v1→v2→v3)", () => {
   });
 });
 
-// ── C4/C6/C7 at repository level: the app moves to a (synthetic) schema v2 ──
-// v2 renames `name` → `title`. Stored v1 records are real documents.
-const toV2 = (doc: LayoutDocument): RawRecord => {
+// ── C4/C6/C7 at repository level: the app moves to a (synthetic) NEXT schema ─
+// The next version renames `name` → `title`. Stored records are real documents
+// of the current schema. Re-based in Phase 4d-5 (decision G10): these tests
+// were written when the real schema was v1 and the synthetic next one v2; they
+// now use CURRENT and CURRENT + 1, with every assertion unchanged. The real
+// v1 → v2 migration has its own tests (phase4d/schemaV2.test.ts).
+const CURRENT = CURRENT_SCHEMA_VERSION;
+const NEXT = CURRENT_SCHEMA_VERSION + 1;
+const toNext = (doc: LayoutDocument): RawRecord => {
   const { name, ...rest } = doc as unknown as RawRecord & { name: string };
-  return { ...rest, schemaVersion: 2, title: name };
+  return { ...rest, schemaVersion: NEXT, title: name };
 };
-const fromV2 = (r: RawRecord): RawRecord => {
+const fromNext = (r: RawRecord): RawRecord => {
   const { title, ...rest } = r;
-  return { ...rest, schemaVersion: 1, name: title };
+  return { ...rest, schemaVersion: CURRENT, name: title };
 };
-const appV2: DocumentCodec<LayoutDocument> = {
-  currentVersion: 2,
-  migrations: [{ from: 1, to: 2, migrate: (r) => { const { name, ...rest } = r; return { ...rest, schemaVersion: 2, title: name }; } }],
+const appNext: DocumentCodec<LayoutDocument> = {
+  currentVersion: NEXT,
+  migrations: [
+    ...LAYOUT_DOCUMENT_CODEC.migrations,
+    { from: CURRENT, to: NEXT, migrate: (r) => { const { name, ...rest } = r; return { ...rest, schemaVersion: NEXT, title: name }; } },
+  ],
   decode: (r) => {
     if (typeof r.title !== "string") return { ok: false, issues: ["title: required"] };
-    const v = validateLayoutDocument(fromV2(r));
+    const v = validateLayoutDocument(fromNext(r));
     return v.ok ? { ok: true, doc: v.doc } : { ok: false, issues: v.issues };
   },
-  encode: toV2,
+  encode: toNext,
 };
 
 describe("Phase 4b — C migrations through the repository", () => {
-  const storedV1 = () => {
-    const v1 = setup();
+  const storedCurrent = () => {
+    const cur = setup();
     const draft = allFeaturesDoc({ layoutId: "lay-d", versionId: "ver-d" });
     const approvedSrc = feasibleDoc();
-    v1.core.create(draft);
-    v1.core.create(approvedSrc);
-    const approved = v1.core.approve(approvedSrc.versionId, 1, { by: "IE", note: "" });
+    cur.core.create(draft);
+    cur.core.create(approvedSrc);
+    const approved = cur.core.approve(approvedSrc.versionId, 1, { by: "IE", note: "" });
     assert.equal(approved.ok, true);
-    const v2 = setup(v1.store.snapshot(), {}, { codec: appV2 });
-    return { v2, draft, approvedId: approvedSrc.versionId, rawBefore: v1.store.snapshot() };
+    const next = setup(cur.store.snapshot(), {}, { codec: appNext });
+    return { next, draft, approvedId: approvedSrc.versionId, rawBefore: cur.store.snapshot() };
   };
 
-  it("C1 (repository): v1 records load in a v2 app, flagged as migrated, with identical content", () => {
-    const { v2, draft } = storedV1();
-    const got = v2.repo.get("ver-d");
+  it("C1 (repository): current-schema records load in a next-schema app, flagged as migrated, with identical content", () => {
+    const { next, draft } = storedCurrent();
+    const got = next.repo.get("ver-d");
     assert.equal(got.ok, true);
     if (got.ok) {
-      assert.equal(got.value.migratedFrom, 1);
+      assert.equal(got.value.migratedFrom, CURRENT);
       assert.deepStrictEqual(got.value.doc, draft);
     }
-    assert.equal((v2.repo.health().ok && v2.repo.health()) ? true : false, true);
+    assert.equal((next.repo.health().ok && next.repo.health()) ? true : false, true);
   });
 
-  it("C6: an approved v1 record read by the v2 app is never rewritten", () => {
-    const { v2, approvedId, rawBefore } = storedV1();
+  it("C6: an approved current-schema record read by the next-schema app is never rewritten", () => {
+    const { next, approvedId, rawBefore } = storedCurrent();
     const key = `nlb.layout.${approvedId}`;
-    for (let i = 0; i < 3; i++) v2.repo.get(approvedId);
-    v2.repo.list();
-    v2.repo.health();
-    v2.core.createDraftFrom(approvedId, "edit");
-    v2.core.exportBackup();
-    assert.equal(v2.store.getItem(key), rawBefore[key]);
-    assert.equal(JSON.parse(v2.store.getItem(key) as string).schemaVersion, 1);
+    for (let i = 0; i < 3; i++) next.repo.get(approvedId);
+    next.repo.list();
+    next.repo.health();
+    next.core.createDraftFrom(approvedId, "edit");
+    next.core.exportBackup();
+    assert.equal(next.store.getItem(key), rawBefore[key]);
+    assert.equal(JSON.parse(next.store.getItem(key) as string).schemaVersion, CURRENT);
   });
 
   it("C7: saving a migrated draft first keeps the original text in a pre-migration backup", () => {
-    const { v2, draft, rawBefore } = storedV1();
-    const saved = v2.core.saveDraft({ ...draft, name: "Renamed in v2" }, 1);
+    const { next, draft, rawBefore } = storedCurrent();
+    const saved = next.core.saveDraft({ ...draft, name: "Renamed in next" }, 1);
     assert.equal(saved.ok, true);
-    assert.equal(v2.store.getItem("nlb.backup.premigration.ver-d"), rawBefore["nlb.layout.ver-d"]);
-    const stored = JSON.parse(v2.store.getItem("nlb.layout.ver-d") as string);
-    assert.equal(stored.schemaVersion, 2);
-    assert.equal(stored.title, "Renamed in v2");
-    assert.equal(v2.repo.get("ver-d").ok && v2.repo.get("ver-d").ok, true);
+    assert.equal(next.store.getItem("nlb.backup.premigration.ver-d"), rawBefore["nlb.layout.ver-d"]);
+    const stored = JSON.parse(next.store.getItem("nlb.layout.ver-d") as string);
+    assert.equal(stored.schemaVersion, NEXT);
+    assert.equal(stored.title, "Renamed in next");
+    assert.equal(next.repo.get("ver-d").ok && next.repo.get("ver-d").ok, true);
     // A second save does not replace the original backup.
-    const again = v2.core.saveDraft({ ...draft, name: "Again", revision: 2 }, 2);
+    const again = next.core.saveDraft({ ...draft, name: "Again", revision: 2 }, 2);
     assert.equal(again.ok, true);
-    assert.equal(v2.store.getItem("nlb.backup.premigration.ver-d"), rawBefore["nlb.layout.ver-d"]);
-    assert.equal(v2.repo.health().ok && (v2.repo.health() as { ok: true; value: { premigrationBackups: number } }).value.premigrationBackups, 1);
+    assert.equal(next.store.getItem("nlb.backup.premigration.ver-d"), rawBefore["nlb.layout.ver-d"]);
+    assert.equal(next.repo.health().ok && (next.repo.health() as { ok: true; value: { premigrationBackups: number } }).value.premigrationBackups, 1);
   });
 
-  it("C4 (repository): a v1 app reading v2 records lists them unsupported, read-only, kept and exported", () => {
-    const { v2 } = storedV1();
-    // The v2 app writes a v2 record…
-    v2.core.saveDraft({ ...(v2.repo.get("ver-d") as { ok: true; value: { doc: LayoutDocument } }).value.doc, name: "v2 era" }, 1);
-    // …then an old v1 app opens the same storage.
-    const old = setup(v2.store.snapshot());
+  it("C4 (repository): a current-schema app reading next-schema records lists them unsupported, read-only, kept and exported", () => {
+    const { next } = storedCurrent();
+    // The next-schema app writes a next-schema record…
+    next.core.saveDraft({ ...(next.repo.get("ver-d") as { ok: true; value: { doc: LayoutDocument } }).value.doc, name: "v2 era" }, 1);
+    // …then the current (older) app opens the same storage.
+    const old = setup(next.store.snapshot());
     const raw = old.store.getItem("nlb.layout.ver-d");
     const listed = old.core.list();
     assert.equal(listed.ok, true);
@@ -171,7 +180,7 @@ describe("Phase 4b — C migrations through the repository", () => {
     assert.equal(old.core.deleteDraft("ver-d").ok, false);
     const exported = old.core.exportBackup();
     assert.equal(exported.ok, true);
-    if (exported.ok) assert.ok(exported.value.file.records.some((r) => r.versionId === "ver-d" && r.schemaVersion === 2));
+    if (exported.ok) assert.ok(exported.value.file.records.some((r) => r.versionId === "ver-d" && r.schemaVersion === NEXT));
     assert.equal(old.store.getItem("nlb.layout.ver-d"), raw);
   });
 });

@@ -1,11 +1,14 @@
 // ─── Layout editor context (Phase 4d, plan §5, D12) ─────────────────────────
-// One editable document per open layout version, shared by the board and (in
-// 4d-5) the saved-layout AI Suggest page: Phase 4b reducer (edits, undo / redo,
-// dirty), live engine evaluation, and save with conflict handling.
+// One editable document per open layout version, shared by the board and the
+// saved-layout AI Suggest page (4d-5): Phase 4b reducer (edits, undo / redo,
+// dirty), live engine evaluation, save with conflict handling, and the AI
+// Suggest worker, so a run and its results survive switching views (D12).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type MutableRefObject } from "react";
 import { useLayoutDocument } from "../hooks/useLayoutDocument.ts";
 import { useLiveEvaluation } from "../hooks/useLiveEvaluation.ts";
 import { useMediaQuery, PHONE_QUERY } from "../hooks/useMediaQuery.ts";
+import { useOptimizerWorker } from "../hooks/useOptimizerWorker.ts";
+import type { OptimizerClient, OptimizerState } from "../services/line-balancing/optimizerClient.ts";
 import { browserLayoutService } from "../services/line-balancing/layoutDocument.service.ts";
 import { compareWithApproved, type ApprovalComparison } from "../utils/line-balancing/evaluationContext.ts";
 import type { LayoutEvaluation } from "../utils/line-balancing/layoutEvaluation.ts";
@@ -38,6 +41,14 @@ export interface LayoutEditorValue extends Editor {
   service: ReturnType<typeof browserLayoutService>;
   /** Set right before a deliberate navigation whose unsaved edits were already handled (e.g. saved as a copy). */
   leaveAllowed: MutableRefObject<boolean>;
+  /** Saved-layout AI Suggest (4d-5): one worker client for this open version. */
+  suggest: {
+    state: OptimizerState;
+    client: OptimizerClient;
+    /** G6: workstations key of the latest run's request (null before any run). */
+    runWorkstationsKey: string | null;
+    setRunWorkstationsKey: (key: string | null) => void;
+  };
 }
 
 const Ctx = createContext<LayoutEditorValue | null>(null);
@@ -50,6 +61,8 @@ export function LayoutEditorProvider({ loaded, children }: { loaded: LoadedDocum
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: "idle" });
   const [changedElsewhere, setChangedElsewhere] = useState(false);
   const leaveAllowed = useRef(false);
+  const optimizer = useOptimizerWorker();
+  const [runWorkstationsKey, setRunWorkstationsKey] = useState<string | null>(null);
   const approved = editor.doc.status === "approved";
   const approvalComparison = useMemo(() => (approved ? compareWithApproved(editor.doc, evaluation) : null), [approved, editor.doc, evaluation]);
   const { doc, markSaved } = editor;
@@ -93,6 +106,7 @@ export function LayoutEditorProvider({ loaded, children }: { loaded: LoadedDocum
     changedElsewhere,
     service,
     leaveAllowed,
+    suggest: { state: optimizer.state, client: optimizer.client, runWorkstationsKey, setRunWorkstationsKey },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

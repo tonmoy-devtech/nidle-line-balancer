@@ -75,6 +75,27 @@ export interface Workstation {
   supportOps: OpRef[];
   groups: { assign: WSGroup[]; support: WSGroup[] };
   supportPcsTotal?: number;
+  /**
+   * Phase 4d-5 (schema v2, D1): v3 technical details, stored exactly as typed.
+   * Documentation only: the engine and the optimizer never read it.
+   */
+  techDetails?: TechnicalDetails;
+}
+
+/** v3 `TechnicalDetails` keys (v3 spelling, incl. `bobinThread`); every value is text. */
+export interface TechnicalDetails {
+  method?: string;
+  pressureFoot?: string;
+  feedDog?: string;
+  needlePlate?: string;
+  needleSize?: string;
+  needlePoint?: string;
+  needleThread?: string;
+  bobinThread?: string;
+  directIssuePcs?: string;
+  pieceFlow?: string;
+  rpm?: string;
+  notes?: string;
 }
 
 export type SupportMode = "minutes" | "pcs";

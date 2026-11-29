@@ -55,7 +55,7 @@ export default function StorageSelfTestPanel() {
       </div>
       <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
         Saves, reloads and re-evaluates the AI Suggest layouts of all 5 simulated styles, then checks duplicate saves, tab conflicts, approval
-        immutability, corrupt records, backup round trip and a full-storage error, using real browser storage under the prefix{" "}
+        immutability, corrupt records, backup round trip, the schema v1 → v2 migration and a full-storage error, using real browser storage under the prefix{" "}
         <code className="font-mono text-xs">{SELF_TEST_PREFIX}</code>. Your own layouts are never touched. Takes a few seconds.
       </p>
       {steps.length > 0 && (

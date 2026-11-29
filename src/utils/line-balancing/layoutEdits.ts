@@ -13,7 +13,10 @@
 // Spec: docs/phase-4/phase-4b-scope.md §8, D9 as approved.
 
 import { DEFAULT_AVAILABLE_MINUTES } from "./lineBalancingConstants.ts";
-import type { LayoutInput, LayoutSettings, OpRef, PartInfo, Workstation, WSGroup } from "../../types/pre-production/lineBalancing.types.ts";
+import { isTechDetailKey, type TechDetailKey } from "./techDetails.ts";
+import { canonicalJson } from "../../services/line-balancing/storage/canonicalJson.ts";
+import type { LayoutInput, LayoutSettings, OpRef, PartInfo, TechnicalDetails, Workstation, WSGroup, WSMergeConfig } from "../../types/pre-production/lineBalancing.types.ts";
+import type { OptimizationObjective } from "../../types/pre-production/lineBalancingOptimizer.types.ts";
 import type { SectionKind } from "../../types/pre-production/lineBalancingUi.types.ts";
 
 export type EditErrorCode =
@@ -27,13 +30,16 @@ export type EditErrorCode =
   | "NOT_MERGED"
   | "UNKNOWN_GROUP"
   | "ALREADY_GROUPED"
-  | "EMPTY_SECTION";
+  | "EMPTY_SECTION"
+  | "DIFFERENT_OB";
 
 export type EditEffect =
   | { kind: "note"; message: string }
   | { kind: "manualSmvMembership"; wsId: string; section: SectionKind; value: number; previousSeqs: number[]; currentSeqs: number[]; message: string }
   | { kind: "manualSmvSectionEmptied"; wsId: string; section: SectionKind; value: number; previousSeqs: number[]; message: string }
-  | { kind: "manualSmvSet"; wsId: string; section: SectionKind; previousValue: number | null; value: number; message: string };
+  | { kind: "manualSmvSet"; wsId: string; section: SectionKind; previousValue: number | null; value: number; message: string }
+  /** Phase 4d-5 (D14): an AI Suggest alternative replaced the workstations; logged as `suggestApplied`. */
+  | { kind: "suggestApplied"; objective: OptimizationObjective; label: string; message: string };
 
 export type EditResult =
   | { ok: true; layout: LayoutInput; effects: EditEffect[] }
@@ -62,6 +68,10 @@ export type LayoutEdit =
   | { kind: "groupOperations"; wsId: string; section: SectionKind; seqs: number[]; groupName?: string; part?: PartInfo | null }
   | { kind: "ungroupOperations"; wsId: string; section: SectionKind; gid: string }
   | { kind: "updateSettings"; patch: Partial<LayoutSettings> }
+  /** Phase 4d-5 (D1): one technical-detail text; "" removes the field. */
+  | { kind: "setTechDetail"; wsId: string; key: TechDetailKey; text: string }
+  /** Phase 4d-5 (D13): apply an AI Suggest alternative (workstations, merges, support mode). */
+  | { kind: "replaceLayout"; objective: OptimizationObjective; label: string; layout: LayoutInput }
   /** Phase 4d: several edits as ONE atomic, undoable step (all or nothing). */
   | { kind: "batch"; label: string; edits: LayoutEdit[] };
 
@@ -462,6 +472,79 @@ export function updateSettings(layout: LayoutInput, a: { patch: Partial<LayoutSe
 }
 
 /**
+ * Phase 4d-5 (D1): one technical-detail field, stored exactly as typed. An
+ * empty text removes the field (G3), and an empty `techDetails` is removed,
+ * so "not set" is always "absent". Calculations never read these values.
+ */
+export function setTechDetail(layout: LayoutInput, a: { wsId: string; key: TechDetailKey; text: string }): EditResult {
+  const ws = findWs(layout, a.wsId);
+  if (!ws) return err("UNKNOWN_WORKSTATION", `Workstation ${a.wsId} does not exist.`);
+  if (!isTechDetailKey(a.key)) return err("INVALID_ARGUMENT", `Unknown technical detail "${String(a.key)}".`);
+  if (typeof a.text !== "string") return err("INVALID_ARGUMENT", "A technical detail must be text.");
+  const details: TechnicalDetails = { ...(ws.techDetails ?? {}) };
+  if (a.text === "") delete details[a.key];
+  else details[a.key] = a.text;
+  const { techDetails: _previous, ...rest } = ws;
+  const next: Workstation = Object.keys(details).length === 0 ? rest : { ...rest, techDetails: details };
+  return done(replaceWs(layout, next));
+}
+
+/**
+ * Phase 4d-5 (D13): replaces this layout's workstations and merged groups with
+ * an AI Suggest alternative's, and sets support mode to minutes (4c D11: the
+ * optimizer's layouts use minutes) and planned MP to the alternative's (H1,
+ * reported as a note when it changes). The OB, the other settings, the
+ * performance data and the available operators are kept exactly.
+ * Refused when the alternative was computed for different operations.
+ * Every discarded Manual SMV is reported (and logged as dropped); every other
+ * loss (technical details, groups) is listed as a note.
+ */
+export function replaceLayout(layout: LayoutInput, a: { objective: OptimizationObjective; label: string; layout: LayoutInput }): EditResult {
+  const source = a.layout;
+  if (!source || !Array.isArray(source.workstations)) return err("INVALID_ARGUMENT", "The alternative has no layout.");
+  if (canonicalJson(source.ob) !== canonicalJson(layout.ob)) {
+    return err("DIFFERENT_OB", "This alternative was computed for different operations (OB) than this layout. Nothing was changed; run AI Suggest again.");
+  }
+  const effects: EditEffect[] = [];
+  for (const ws of layout.workstations) {
+    for (const section of ["assign", "support"] as const) {
+      const m = sectionManualSmv(refsOf(ws, section));
+      if (m.state !== "set") continue;
+      const previousSeqs = seqsOf(refsOf(ws, section));
+      effects.push({
+        kind: "manualSmvSectionEmptied", wsId: ws.id, section, value: m.value, previousSeqs,
+        message: `${wsLabel(ws)} was replaced by the AI Suggest layout, so its ${sectionLabel(section)} M-SMV ${m.value} (for operations ${previousSeqs.join(", ")}) no longer applies.`,
+      });
+    }
+  }
+  const withDetails = layout.workstations.filter((w) => w.techDetails !== undefined);
+  if (withDetails.length > 0) {
+    effects.push({ kind: "note", message: `Technical details of ${withDetails.map(wsLabel).join(", ")} are not carried over (they stay in undo history).` });
+  }
+  const groupCount = layout.workstations.reduce((n, w) => n + w.groups.assign.length + w.groups.support.length, 0);
+  if (groupCount > 0) effects.push({ kind: "note", message: `${groupCount} operation group(s) are not carried over (they stay in undo history).` });
+  if (layout.settings.supportMode !== "minutes") {
+    effects.push({ kind: "note", message: "Support mode switched to minutes (AI Suggest layouts use minutes). The previous pieces values were part of the replaced workstations." });
+  }
+  // H1 (option B): a Min Manpower alternative can be computed with its own planned MP; apply it too, stated.
+  const plannedMP = source.settings?.plannedMP ?? layout.settings.plannedMP;
+  if (plannedMP !== layout.settings.plannedMP) {
+    effects.push({ kind: "note", message: `Planned MP set to ${plannedMP} (was ${layout.settings.plannedMP}), as the alternative was computed with it.` });
+  }
+  const workstations: Workstation[] = structuredClone(source.workstations);
+  const mergeConfigs: WSMergeConfig[] = structuredClone(source.mergeConfigs ?? []);
+  const merged = mergeConfigs.filter((m) => m.wsIds.length > 1).length;
+  const previousMerged = (layout.mergeConfigs ?? []).filter((m) => m.wsIds.length > 1).length;
+  effects.push({
+    kind: "suggestApplied",
+    objective: a.objective,
+    label: a.label,
+    message: `Applied AI Suggest "${a.label}" (${a.objective}): ${layout.workstations.length} workstation(s) with ${previousMerged} merged group(s) replaced by ${workstations.length} workstation(s) with ${merged} merged group(s); support mode minutes.`,
+  });
+  return done({ ...layout, workstations, mergeConfigs, settings: { ...layout.settings, plannedMP, supportMode: "minutes" } }, effects);
+}
+
+/**
  * Applies `edits` in order to successive layouts. All or nothing: the first
  * refused edit refuses the whole batch and the input is returned untouched.
  * Effects (including D9 Manual SMV effects) are concatenated in order.
@@ -508,6 +591,8 @@ export function applyEdit(layout: LayoutInput, edit: LayoutEdit): EditResult {
       case "groupOperations": return groupOperations(layout, edit);
       case "ungroupOperations": return ungroupOperations(layout, edit);
       case "updateSettings": return updateSettings(layout, edit);
+      case "setTechDetail": return setTechDetail(layout, edit);
+      case "replaceLayout": return replaceLayout(layout, edit);
     }
   } catch (error) {
     return err("INVALID_ARGUMENT", `The edit could not be applied: ${error instanceof Error ? error.message : String(error)}`);

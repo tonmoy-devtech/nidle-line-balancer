@@ -34,10 +34,10 @@ export function logEntry(at: string, kind: ChangeLogEntry["kind"], message: stri
   return { at, kind, message, wsId: null, section: null, value: null, newValue: null, seqs: null, versionId: null, ...extra };
 }
 
-/** A new draft v1 holding `layout` exactly. */
+/** A new draft (version 1, current schema) holding `layout` exactly. */
 export function newDocument(layout: LayoutInput, origin: LayoutOrigin, p: NewDocumentParams): LayoutDocument {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     layoutId: p.layoutId,
     versionId: p.versionId,
     versionNo: 1,

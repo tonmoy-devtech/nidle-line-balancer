@@ -7,7 +7,12 @@
 import type { LayoutInput } from "./lineBalancing.types.ts";
 import type { OptimizationObjective, ProvisionalRules } from "./lineBalancingOptimizer.types.ts";
 
-export const CURRENT_SCHEMA_VERSION = 1;
+/**
+ * Schema history: v1 (Phase 4b); v2 (Phase 4d-5) = v1 + change-log kind
+ * "suggestApplied" + optional `Workstation.techDetails`. v1 → v2 is a pure
+ * version bump (every v1 document is a valid v2 document).
+ */
+export const CURRENT_SCHEMA_VERSION = 2;
 
 export type LayoutStatus = "draft" | "approved";
 
@@ -89,7 +94,9 @@ export type ChangeLogKind =
   | "manualSmvConfirmed"
   | "manualSmvReplaced"
   | "manualSmvReviewCleared"
-  | "manualSmvDropped";
+  | "manualSmvDropped"
+  /** Schema v2 (D14): an AI Suggest alternative replaced the workstations of this draft. */
+  | "suggestApplied";
 
 /** Persisted change history (notable events only; every edit is in undo history). */
 export interface ChangeLogEntry {
@@ -110,7 +117,7 @@ export interface ChangeLogEntry {
 }
 
 export interface LayoutDocument {
-  schemaVersion: 1;
+  schemaVersion: 2;
   /** Lineage id, the same across versions. */
   layoutId: string;
   /** Unique per version; the storage key. */

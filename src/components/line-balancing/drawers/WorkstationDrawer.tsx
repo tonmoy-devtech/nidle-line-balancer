@@ -1,5 +1,5 @@
 // Workstation details (Phase 4d-3, plan §3.1): machine, device, minutes,
-// Manual SMV per section with the D9 confirmation. Every commit is one
+// Manual SMV per section with the D9 confirmation; technical details (4d-5, D1). Every commit is one
 // existing Phase 4b edit; the engine's findings show next to each value.
 import { useMemo } from "react";
 import { CheckCircle2, Trash2 } from "lucide-react";
@@ -13,6 +13,7 @@ import { LINE_BALANCING_DATASET } from "../../../static-data/line-balancing/inde
 import { parseNumberText } from "../../../utils/line-balancing/fieldParsing.ts";
 import { sectionManualSmv } from "../../../utils/line-balancing/layoutEdits.ts";
 import { formatKpi } from "../../../utils/line-balancing/kpiFormat.ts";
+import { TECH_DETAIL_FIELDS } from "../../../utils/line-balancing/techDetails.ts";
 import * as ui from "../../common/uiClasses.ts";
 import type { SectionKind } from "../../../types/pre-production/lineBalancingUi.types.ts";
 
@@ -134,6 +135,28 @@ export default function WorkstationDrawer({ wsId, focus }: { wsId: string; focus
       <section className="space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Manual SMV</h3>
         {ws.assignOps.length + ws.supportOps.length === 0 ? <p className="text-xs text-gray-500">No operations on this workstation.</p> : (["assign", "support"] as SectionKind[]).map(msmvSection)}
+      </section>
+
+      <section className="space-y-3" aria-labelledby={`tech-${ws.id}`}>
+        <div>
+          <h3 id={`tech-${ws.id}`} className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Technical details</h3>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400">Text kept exactly as typed; not used in any calculation. Clearing a field removes it.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {TECH_DETAIL_FIELDS.map((f) => (
+            <div key={f.key} className={f.key === "notes" ? "sm:col-span-2" : undefined}>
+              <TextField
+                id={`tech-${f.key}-${ws.id}`}
+                label={f.label}
+                value={ws.techDetails?.[f.key] ?? ""}
+                readOnly={readOnly}
+                multiline={f.key === "notes"}
+                {...(f.key === "notes" && !readOnly ? { help: "Ctrl + Enter or leaving the field applies." } : {})}
+                onCommit={(v) => perform({ kind: "setTechDetail", wsId: ws.id, key: f.key, text: v }, v === "" ? `${label} ${f.label.toLowerCase()} cleared` : `${label} ${f.label.toLowerCase()} set`)}
+              />
+            </div>
+          ))}
+        </div>
       </section>
 
       <section>

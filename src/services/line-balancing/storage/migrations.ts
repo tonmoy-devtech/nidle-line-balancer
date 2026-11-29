@@ -31,10 +31,25 @@ export interface DocumentCodec<T> {
   encode(doc: T): RawRecord;
 }
 
-/** Schema v1 is the first schema, so there are no migrations yet. */
+/**
+ * v1 → v2 (Phase 4d-5): v2 only ADDS an optional workstation field and a
+ * change-log kind, so every v1 document is already a v2 document apart from
+ * its version number. Nothing else is touched; the result is validated
+ * against v2 like any record. Approved v1 records stay v1 in storage (they
+ * are never rewritten); drafts are written as v2 on their next save, after the
+ * original text is kept as a pre-migration backup.
+ */
+export const MIGRATION_V1_TO_V2: Migration = {
+  from: 1,
+  to: 2,
+  migrate: (record) => ({ ...record, schemaVersion: 2 }),
+};
+
+export const LAYOUT_DOCUMENT_MIGRATIONS: readonly Migration[] = [MIGRATION_V1_TO_V2];
+
 export const LAYOUT_DOCUMENT_CODEC: DocumentCodec<LayoutDocument> = {
   currentVersion: CURRENT_SCHEMA_VERSION,
-  migrations: [],
+  migrations: LAYOUT_DOCUMENT_MIGRATIONS,
   decode: (record) => validateLayoutDocument(record),
   encode: (doc) => doc as unknown as RawRecord,
 };

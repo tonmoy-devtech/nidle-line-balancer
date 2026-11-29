@@ -134,7 +134,9 @@ export function BoardInteractionProvider({ children }: { children: ReactNode }) 
       returnFocus.current = returnFocusId;
       setSource(s);
       setKeyboardGrab(true);
-      const first = [...doc.layout.workstations].sort((a, b) => a.no - b.no)[0];
+      // 4d-6: start on the chip's own workstation, so the first arrow moves to its neighbour.
+      const start = s.kind === "chip" ? doc.layout.workstations.find((w) => w.id === s.fromWsId) : undefined;
+      const first = start ?? [...doc.layout.workstations].sort((a, b) => a.no - b.no)[0];
       if (first) setHover({ wsId: first.id, copy: false });
       announce(`Picked up operation ${s.seq}. Arrow keys choose a workstation, Enter drops (Ctrl+Enter adds as a split), Escape cancels.`);
     },

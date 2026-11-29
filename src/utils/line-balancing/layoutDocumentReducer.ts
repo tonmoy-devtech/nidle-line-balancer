@@ -58,7 +58,8 @@ const sectionWord = (s: SectionKind) => (s === "assign" ? "assigned" : "support"
  * D9: turns Manual SMV effects into pending reviews and change-log entries.
  * Membership change → review raised / updated (or cleared when it returns to
  * the confirmed set); section emptied → review dropped and logged;
- * new value typed → review resolved as "replaced".
+ * new value typed → review resolved as "replaced". Phase 4d-5: an applied AI
+ * Suggest alternative is logged as "suggestApplied".
  */
 export function applyReviewEffects(
   reviews: readonly ManualSmvReview[],
@@ -87,6 +88,9 @@ export function applyReviewEffects(
     } else if (e.kind === "manualSmvSectionEmptied") {
       nextReviews = without(e.wsId, e.section);
       nextLog.push(logEntry(at, "manualSmvDropped", e.message, { wsId: e.wsId, section: e.section, value: e.value, seqs: e.previousSeqs }));
+    } else if (e.kind === "suggestApplied") {
+      // Phase 4d-5 (D14): applying an AI Suggest alternative is a notable, persisted event.
+      nextLog.push(logEntry(at, "suggestApplied", e.message));
     } else if (e.kind === "manualSmvSet") {
       const existing = find(e.wsId, e.section);
       if (existing) {
@@ -97,6 +101,9 @@ export function applyReviewEffects(
   }
   return { reviews: nextReviews, log: nextLog };
 }
+
+const containsReplace = (edit: LayoutEdit): boolean =>
+  edit.kind === "replaceLayout" || (edit.kind === "batch" && edit.edits.some(containsReplace));
 
 function pushHistory(state: EditorState): DocumentContent[] {
   const past = [...state.past, contentOf(state.doc)];
@@ -114,6 +121,10 @@ export function layoutDocumentReducer(state: EditorState, action: EditorAction):
     case "edit": {
       if (state.doc.status === "approved") {
         return { ...state, lastEffects: [], lastError: { code: "IMMUTABLE", reason: "This version is approved and cannot be edited. Create a new draft from it." } };
+      }
+      // Phase 4d-5 (G7): an alternative is never applied while a Manual SMV awaits confirmation (D9).
+      if (containsReplace(action.edit) && state.doc.manualSmvReviews.length > 0) {
+        return { ...state, lastEffects: [], lastError: { code: "UNRESOLVED_REVIEWS", reason: "Confirm or replace the Manual SMV values waiting for confirmation before applying an AI Suggest alternative. Nothing was changed." } };
       }
       const result = applyEdit(state.doc.layout, action.edit);
       if (!result.ok) return { ...state, lastEffects: [], lastError: { code: result.code, reason: result.reason } };
