@@ -25,7 +25,7 @@ export const ROUTES = {
   savedLayouts: { key: "savedLayouts", path: "/layouts", title: "Saved layouts", phase: "4f", screen: 13, description: "Every layout with its versions, status and feasibility." },
   suggest: { key: "suggest", path: "/layouts/:id/suggest", title: "AI Suggest", phase: "4d", screen: 5, description: "AI Suggest for a saved layout: run on its stored data and current settings, apply an alternative to the draft (one undo step). New layouts run AI Suggest in the wizard's step 4." },
   board: { key: "board", path: "/layouts/:id/board", title: "Layout board", phase: "4d", screen: 7, description: "Manual editing with live KPIs, constraint checks and explanations." },
-  analytics: { key: "analytics", path: "/layouts/:id/analytics", title: "KPI & workload analytics", phase: "4e", screen: 11, description: "Control charts, workstation loads, utilisation and skill heat-map." },
+  analytics: { key: "analytics", path: "/layouts/:id/analytics", title: "KPI & workload analytics", phase: "4e", screen: 11, description: "Workload control chart, operator loads, skill heat-map and a settings what-if (apply / discard)." },
   review: { key: "review", path: "/layouts/:id/review", title: "Review & approve", phase: "4f", screen: 12, description: "Feasibility checklist, open warnings and the approval record." },
   settings: { key: "settings", path: "/settings", title: "Rules & settings", phase: "4a", description: "The provisional business rules the optimizer uses, and the backup of layouts saved in this browser." },
   data: { key: "data", path: "/data", title: "Master data", phase: "4c", description: "Read-only styles, operation breakdowns, operators, machines and lines." },

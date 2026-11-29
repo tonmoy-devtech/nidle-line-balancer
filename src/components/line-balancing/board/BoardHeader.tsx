@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LayoutGrid, Loader2, Pencil, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
+import { BarChart3, LayoutGrid, Loader2, Pencil, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import * as ui from "../../common/uiClasses.ts";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
@@ -9,7 +9,7 @@ import { OBJECTIVE_LABELS } from "../../../utils/line-balancing/optimizer/object
 const originText = (kind: string) => (kind in OBJECTIVE_LABELS ? `AI Suggest: ${OBJECTIVE_LABELS[kind as keyof typeof OBJECTIVE_LABELS]}` : kind === "manual" ? "Manual start" : kind === "restore" ? "Restored / edited version" : kind);
 
 /** Name (D18 rename), version, undo / redo, save; on the AI Suggest page only the name, status and a link back. */
-export default function BoardHeader({ view = "board" }: { view?: "board" | "suggest" }) {
+export default function BoardHeader({ view = "board" }: { view?: "board" | "suggest" | "analytics" }) {
   const ed = useLayoutEditor();
   const { doc, loaded, editable, approved } = ed;
   const [renaming, setRenaming] = useState(false);
@@ -68,7 +68,7 @@ export default function BoardHeader({ view = "board" }: { view?: "board" | "sugg
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {view === "suggest" && ed.dirty && <span className="text-xs text-amber-700 dark:text-amber-300">Unsaved changes (save on the board)</span>}
+        {view !== "board" && ed.dirty && <span className="text-xs text-amber-700 dark:text-amber-300">Unsaved changes (save on the board)</span>}
         {view === "board" && !approved && !ed.phone && (
           <>
             <button type="button" className={ui.buttonSecondary} onClick={ed.undo} disabled={!ed.canUndo || !editable} title="Undo (Ctrl+Z)" aria-label="Undo">
@@ -83,13 +83,19 @@ export default function BoardHeader({ view = "board" }: { view?: "board" | "sugg
             </button>
           </>
         )}
-        {view === "board" ? (
+        {view !== "board" && (
+          <Link to={layoutPath(doc.versionId, "board")} className={ui.buttonSecondary} title="Back to the workstation board">
+            <LayoutGrid size={14} aria-hidden /> Board
+          </Link>
+        )}
+        {view !== "suggest" && (
           <Link to={layoutPath(doc.versionId, "suggest")} className={ui.buttonSecondary} title="AI Suggest for this layout">
             <Sparkles size={14} aria-hidden /> AI Suggest
           </Link>
-        ) : (
-          <Link to={layoutPath(doc.versionId, "board")} className={ui.buttonSecondary} title="Back to the workstation board">
-            <LayoutGrid size={14} aria-hidden /> Board
+        )}
+        {view !== "analytics" && (
+          <Link to={layoutPath(doc.versionId, "analytics")} className={ui.buttonSecondary} title="Charts and what-if for this layout">
+            <BarChart3 size={14} aria-hidden /> Analytics
           </Link>
         )}
       </div>
