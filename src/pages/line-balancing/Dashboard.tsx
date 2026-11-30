@@ -1,11 +1,13 @@
 // Dashboard (Phase 4f): counts and recent layouts from the saved-layouts
 // listing (repository + engine), reloaded on every visit. No demo numbers.
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, FilePlus2, FolderOpen, Lock, Pencil } from "lucide-react";
+import { AlertTriangle, FilePlus2, FolderOpen, Lock, Pencil, Trash2 } from "lucide-react";
 import * as ui from "../../components/common/uiClasses.ts";
 import PageHeader from "../../components/common/PageHeader.tsx";
 import PageLoading from "../../components/common/PageLoading.tsx";
 import EmptyState from "../../components/common/EmptyState.tsx";
+import DeleteLayoutDialog, { type DeleteTarget } from "../../components/line-balancing/DeleteLayoutDialog.tsx";
 import { useLayoutListing } from "../../hooks/useLayoutListing.ts";
 import { layoutPath, ROUTES } from "../../utils/app/navigation.ts";
 import { formatKpi } from "../../utils/line-balancing/kpiFormat.ts";
@@ -25,7 +27,8 @@ function Tile({ label, value, to, hint }: { label: string; value: number | strin
 }
 
 export default function Dashboard() {
-  const { state, reload } = useLayoutListing();
+  const { state, reload, service } = useLayoutListing();
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const header = <PageHeader title={ROUTES.dashboard.title} description="Layouts saved in this browser (simulated data)." actions={<Link to={ROUTES.newLayout.path} className={ui.buttonPrimary}><FilePlus2 size={14} aria-hidden /> New layout</Link>} />;
   if (state.kind === "loading") return <>{header}<PageLoading /></>;
   if (state.kind === "error") {
@@ -86,12 +89,29 @@ export default function Dashboard() {
                   <span>Predicted {formatKpi("predictedOutput", r.predictedOutput)}</span>
                   <span className={r.feasible ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}>{r.feasible ? "Feasible" : "Not feasible"}</span>
                   <Link to={layoutPath(r.summary.versionId, "review")} className="text-[#7367f0] hover:underline" aria-label={`Review ${r.summary.name} v${r.summary.versionNo}`}>Review</Link>
+                  <button type="button" className="inline-flex items-center cursor-pointer gap-1 text-rose-700 hover:underline dark:text-rose-300" aria-label={`Delete ${r.summary.name} v${r.summary.versionNo}`} onClick={() => setDeleting(r.summary)}>
+                    <Trash2 size={12} aria-hidden /> Delete
+                  </button>
                 </div>
               </li>
             ))}
           </ul>
         </section>
       </div>
+      {deleting && (
+        <DeleteLayoutDialog
+          key={deleting.versionId}
+          target={deleting}
+          onCancel={() => setDeleting(null)}
+          onDelete={async () => {
+            const r = await service.deleteDraft(deleting.versionId);
+            if (!r.ok) return r.error.message;
+            setDeleting(null);
+            await reload();
+            return null;
+          }}
+        />
+      )}
     </>
   );
 }

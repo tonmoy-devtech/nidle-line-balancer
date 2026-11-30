@@ -4,11 +4,12 @@
 // link to them. Drafts open editable; approved versions open read-only.
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowDown, ArrowUp, FilePlus2, History, Lock, Pencil, RotateCcw, Search, SearchX } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Eye, FilePlus2, FolderOpen, History, Lock, Pencil, RotateCcw, Search, SearchX, Trash2 } from "lucide-react";
 import * as ui from "../../components/common/uiClasses.ts";
 import PageHeader from "../../components/common/PageHeader.tsx";
 import PageLoading from "../../components/common/PageLoading.tsx";
 import EmptyState from "../../components/common/EmptyState.tsx";
+import DeleteLayoutDialog, { type DeleteTarget } from "../../components/line-balancing/DeleteLayoutDialog.tsx";
 import { useLayoutListing } from "../../hooks/useLayoutListing.ts";
 import { layoutPath, ROUTES } from "../../utils/app/navigation.ts";
 import { formatKpi } from "../../utils/line-balancing/kpiFormat.ts";
@@ -32,6 +33,8 @@ function StatusBadge({ status, archived }: { status: LayoutStatus; archived: boo
   );
 }
 
+const iconButton = `${ui.buttonSecondary} h-7 w-7 !p-0`;
+
 export default function SavedLayouts() {
   const { state, reload, service } = useLayoutListing();
   const navigate = useNavigate();
@@ -39,6 +42,7 @@ export default function SavedLayouts() {
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const [page, setPage] = useState(1);
   const [actionError, setActionError] = useState<RepositoryError | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
 
   // The filter is component state (always current); the URL mirrors it. A URL
   // changed from outside (dashboard link, sidebar) replaces the filter.
@@ -191,12 +195,14 @@ export default function SavedLayouts() {
                             <td className={`${ui.td} whitespace-nowrap text-xs`}>{new Date(s.updatedAt).toLocaleString()}</td>
                             <td className={`${ui.td} text-xs`}>{r.approvedBy ?? "—"}</td>
                             <td className={ui.td}>
-                              <div className="flex flex-wrap gap-1">
-                                <Link className={`${ui.buttonSecondary} px-2 py-1 text-xs`} to={layoutPath(s.versionId, "board")} aria-label={`${s.status === "approved" ? "View" : "Edit"} ${s.name} v${s.versionNo}`}>{s.status === "approved" ? "View" : "Edit"}</Link>
-                                <Link className={`${ui.buttonSecondary} px-2 py-1 text-xs`} to={layoutPath(s.versionId, "review")} aria-label={`Review ${s.name} v${s.versionNo}`}>Review</Link>
-                                {!filter.layoutId && <button type="button" className={`${ui.buttonSecondary} px-2 py-1 text-xs`} onClick={() => update({ layoutId: s.layoutId })} aria-label={`Version history of ${s.name}`}>Versions</button>}
+                              <div className="flex gap-1">
+                                <Link className={iconButton} to={layoutPath(s.versionId, "board")} title={s.status === "approved" ? "View" : "Edit"} aria-label={`${s.status === "approved" ? "View" : "Edit"} ${s.name} v${s.versionNo}`}>
+                                  {s.status === "approved" ? <FolderOpen size={14} aria-hidden /> : <Pencil size={14} aria-hidden />}
+                                </Link>
+                                <Link className={iconButton} to={layoutPath(s.versionId, "review")} title="Review" aria-label={`Review ${s.name} v${s.versionNo}`}><Eye size={14} aria-hidden /></Link>
+                                <button type="button" className={`${iconButton} text-rose-700 dark:text-rose-300`} onClick={() => setDeleting(s)} title="Delete" aria-label={`Delete ${s.name} v${s.versionNo}`}><Trash2 size={14} aria-hidden /></button>
                                 {filter.layoutId && s.status === "approved" && (
-                                  <button type="button" className={`${ui.buttonSecondary} px-2 py-1 text-xs`} onClick={() => void restore(r)} aria-label={`Restore ${s.name} v${s.versionNo} as a new draft`}><RotateCcw size={12} aria-hidden /> Restore as draft</button>
+                                  <button type="button" className={iconButton} onClick={() => void restore(r)} title="Restore as draft" aria-label={`Restore ${s.name} v${s.versionNo} as a new draft`}><RotateCcw size={14} aria-hidden /></button>
                                 )}
                               </div>
                             </td>
@@ -218,6 +224,20 @@ export default function SavedLayouts() {
           </>
         )}
       </div>
+      {deleting && (
+        <DeleteLayoutDialog
+          key={deleting.versionId}
+          target={deleting}
+          onCancel={() => setDeleting(null)}
+          onDelete={async () => {
+            const r = await service.deleteDraft(deleting.versionId);
+            if (!r.ok) return r.error.message;
+            setDeleting(null);
+            await reload();
+            return null;
+          }}
+        />
+      )}
     </>
   );
 }
