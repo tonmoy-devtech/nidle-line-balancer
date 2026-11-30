@@ -2,7 +2,7 @@
   "name": "nidle-line-balancer",
   "private": true,
   "version": "0.1.0",
-  "description": "AI-Assisted Automatic Sewing Line Balancing System (algorithmic, no LLM). Phase 1: calculation engine.",
+  "description": "AI-Assisted Automatic Sewing Line Balancing System (algorithmic, no LLM): calculation engine, optimizer and layout UI. Mockup on simulated data.",
   "type": "module",
   "engines": {
     "node": ">=23.6"

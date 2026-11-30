@@ -8,7 +8,7 @@ interface EmptyStateProps {
   children?: ReactNode;
 }
 
-/** Centered placeholder used for empty lists and not-yet-built screens. */
+/** Centered message for empty lists, missing results and route errors. */
 export default function EmptyState({ icon: Icon, title, message, children }: EmptyStateProps) {
   return (
     <section className="flex flex-col items-center rounded-lg border border-dashed border-gray-300 bg-white px-6 py-12 text-center dark:border-gray-700 dark:bg-[#1a2232]">

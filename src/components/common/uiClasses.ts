@@ -1,4 +1,4 @@
-// Shared Tailwind class strings for Phase 4c forms and panels (light + dark).
+// Shared Tailwind class strings for forms, tables and panels (light + dark).
 export const card = "rounded-lg bg-white shadow-sm dark:bg-[#1a2232]";
 export const cardHeader = "flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-700";
 export const label = "mb-1 block text-xs font-semibold text-gray-600 dark:text-gray-300";

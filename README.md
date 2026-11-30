@@ -2,7 +2,7 @@
 
 AI-Assisted Automatic Sewing Line Balancing System. **"AI-Assisted" is a product name.** The system uses algorithmic optimization and rule-based explanations. It does **not** use an LLM, machine learning, or any paid or external AI service.
 
-**Status: Phase 4c (new-layout wizard and AI Suggest in a Web Worker) done, awaiting review.** See the status table below.
+**Status: Phases 1–4 done.** It is a mockup: it runs in the browser on simulated data and stores layouts in localStorage. Phase 5 (real NIDLE data) has not started. See the status table below.
 The audited engine is the single source of truth for both the manual line-layout board and the **AI Suggest** button.
 
 ## Commands
@@ -15,9 +15,9 @@ The audited engine is the single source of truth for both the manual line-layout
 | `npm run preview` | Serves the production build. |
 | `npm test` | Runs all unit tests with Node's built-in `node:test` (Node ≥ 23.6 runs `.ts` natively). |
 | `npm run typecheck` | Runs `tsc -b` (app + Vite config projects) in strict mode. |
-
-**Stack** (same as nidleweb-react): React 19, TypeScript ~5.8, Vite 6 with `@vitejs/plugin-react-swc`, Tailwind CSS v4 (`@tailwindcss/postcss`, `data-theme` dark mode), PrimeReact 10, lucide-react. The current page is a development status page that runs the engine in the browser; the line-balancing screens come in the UI phase.
 | `npm run test:coverage` | Runs the tests with Node's built-in code coverage (engine files only). |
+
+**Stack** (same as nidleweb-react): React 19, TypeScript ~5.8, Vite 6 with `@vitejs/plugin-react-swc`, Tailwind CSS v4 (`@tailwindcss/postcss`, `data-theme` dark mode), PrimeReact 10, lucide-react, react-router 7, zod.
 
 The Phase 1 technical audit is in [docs/audit/phase-1-calculation-audit.md](docs/audit/phase-1-calculation-audit.md). Its tests (`tests/audit/`) check every formula against an independent exact-arithmetic oracle (`exactOracle.ts`) and against hand derivations.
 
@@ -30,13 +30,24 @@ The Phase 1 technical audit is in [docs/audit/phase-1-calculation-audit.md](docs
 | 3 | Automatic balancing: 3 objectives, exact operator assignment, local search, explanations, comparison, what-if (`src/utils/line-balancing/optimizer/`) | Done ([architecture & results](docs/phase-3/phase-3-architecture.md)) |
 | 4a | App shell: router, sidebar / header, light-dark theme, "Simulated data" badge, placeholder screens, read-only Rules & settings ([plan](docs/phase-4/phase-4-ui-architecture-plan.md)) | Done |
 | 4b | Layout document schema v1 (zod), versioned localStorage repository, migrations, backup export/import with SHA-256, pure layout edits + undo/redo, D9 Manual SMV confirmation, live evaluation, Data & backup panel, browser storage self-test ([scope](docs/phase-4/phase-4b-scope.md), [report](docs/phase-4/phase-4b-report.md)) | Done |
-| 4c | 4-step new-layout wizard, AI Suggest in a Web Worker (progress, cancel, stale protection), alternative cards, comparison, explanations, Open on board / manual start into draft v1, code splitting ([scope](docs/phase-4/phase-4c-scope.md), [report](docs/phase-4/phase-4c-report.md)) | Done, awaiting review |
-| 4d–4f | Board, what-if & analytics, review & saved layouts | Not started |
+| 4c | 4-step new-layout wizard, AI Suggest in a Web Worker (progress, cancel, stale protection), alternative cards, comparison, explanations, Open on board / manual start into draft v1, code splitting ([scope](docs/phase-4/phase-4c-scope.md), [report](docs/phase-4/phase-4c-report.md)) | Done |
+| 4d | Layout board: drag and drop, workstation management, operators, merges and groups, undo/redo, AI Suggest on a saved layout, schema v2, technical details ([scope](docs/phase-4/phase-4d-scope.md), [report](docs/phase-4/phase-4d-final-report.md)) | Done |
+| 4e | KPI & workload analytics: control chart, operator loads, skill heat-map, settings what-if ([report](docs/phase-4/phase-4e-report.md)) | Done |
+| 4f | Review & approval, saved layouts table with version history, dashboard, read-only master data ([report](docs/phase-4/phase-4f-report.md)) | Done |
+| 5 | Real NIDLE data and IoT | Not started |
 
 ## Folder structure (same conventions as nidleweb-react)
 
 ```
 src/
+  pages/, components/, layouts/, hooks/, contexts/   React UI (no formulas)
+  router.tsx                                    every route (paths in utils/app/navigation.ts)
+  services/line-balancing/                      master data, layout documents, localStorage repository, backup, optimizer client
+  schemas/line-balancing/                       zod schema of the stored layout document
+  static-data/line-balancing/                   simulated styles, operators, machines and lines
+  workers/                                      AI Suggest Web Worker
+  utils/line-balancing/optimizer/               Phase 3 optimizer
+  utils/line-balancing/{board,wizard}/          pure helpers behind the board and the wizard
   types/pre-production/lineBalancing.types.ts   input / result / warning types
   utils/line-balancing/                         the calculation engine
     lineBalancingConstants.ts    every business number (60 min/hr, 30 samples, default NPT, FREE_TYPES)
@@ -135,4 +146,4 @@ src/
 5. Any unassigned or zero-minute operation makes Bottleneck, Actual, Loss and Predicted output `null`, because the line can't finish a garment.
 6. Support time above Av, or Assigned + Support above Av, is reported as an error, and dependent KPIs become `null`. The engine never scales a value down.
 7. Merged-group load divides by 60 (F19, as approved). If a group's member Av doesn't sum to 60, a `MERGED_AV_NOT_60` warning is raised.
-8. Not in Phase 1: machine-type, precedence, inventory and training constraints, fake data, observed (IoT) production, the optimizer, and the UI.
+8. The engine (`computeLayoutMetrics`) covers only these formulas. Machine-type, precedence, inventory and training constraints are checked separately by `evaluateLayout` (Phase 2). Observed (IoT) production is not used.

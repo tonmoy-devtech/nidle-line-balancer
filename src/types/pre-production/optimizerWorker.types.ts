@@ -4,7 +4,6 @@
 import type { LayoutAlternative, OptimizationObjective, OptimizerInput } from "./lineBalancingOptimizer.types.ts";
 import type { ComparisonRow } from "../../utils/line-balancing/optimizer/layoutComparison.ts";
 
-export const OPTIMIZER_STAGES: readonly OptimizationObjective[] = ["maxOutput", "minManpower", "bestSkillFit"];
 export const OPTIMIZER_STAGE_COUNT = 3;
 
 export interface OptimizerJobResult {

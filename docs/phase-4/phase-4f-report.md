@@ -1,6 +1,6 @@
 # Phase 4f report: review & approval, saved layouts, dashboard
 
-> **Status: implemented and verified; awaiting your review.** Nothing committed or pushed.
+> **Status: done.** Committed on `feature` as `6094dcb`.
 > Plan row 4f: feasibility gate, approval, versions, saved-layout table, dashboard tiles. Acceptance: approval is impossible while infeasible; versions never overwrite each other.
 
 ## 1. Starting state (verified)
@@ -76,7 +76,7 @@ Test data removed afterwards (storage back to the theme key only).
 - Phase 1–4e behaviour intact: no engine, formula, constraint, optimizer, schema or storage change; all earlier tests pass.
 - No Phase 5 work; no NIDLE API, IoT, LLM or paid service.
 - `nidleweb-react` not modified (its working tree is clean).
-- Git: branch `feature`, HEAD `47e52e4`; all Phase 4f changes (including §9) **uncommitted and unpushed**.
+- Git: committed on `feature` (`6094dcb`), including §9.
 
 ## 8. Known limitations
 

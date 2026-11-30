@@ -31,10 +31,6 @@ describe("Routes — the plan's screens", () => {
   it("covers the required screens 1, 2, 5, 7, 11, 12, 13 as routes (3, 4, 6, 8, 9, 10 live inside them)", () => {
     assert.deepEqual(routes.map((r) => r.screen).filter((s) => s !== undefined).sort((a, b) => (a ?? 0) - (b ?? 0)), [1, 2, 5, 7, 11, 12, 13]);
   });
-  it("only the shell pages are delivered in 4a; every other screen names its sub-phase", () => {
-    assert.deepEqual(routes.filter((r) => r.phase === "4a").map((r) => r.key).sort(), ["engineCheck", "settings"]);
-    for (const r of routes) assert.match(r.phase, /^4[a-f]$/);
-  });
   it("every sidebar entry points to an existing route", () => {
     for (const item of NAV_ITEMS) assert.ok(ROUTES[item.route], item.route);
   });

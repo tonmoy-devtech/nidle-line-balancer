@@ -84,7 +84,6 @@ export default function EngineStatus() {
 
           <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
             Simulated example data. Values are rounded to 2 decimals for display only; the engine never rounds.
-            The line-balancing screens are built in the UI phase.
           </p>
         </section>
 

@@ -11,8 +11,6 @@ export interface ResourceOverrides {
   machines: Record<string, number>;
 }
 
-export const NO_OVERRIDES: ResourceOverrides = { attendance: {}, machines: {} };
-
 export function hasOverrides(o: ResourceOverrides): boolean {
   return Object.keys(o.attendance).length > 0 || Object.keys(o.machines).length > 0;
 }
