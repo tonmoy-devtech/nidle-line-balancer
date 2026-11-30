@@ -31,7 +31,8 @@ export type EditErrorCode =
   | "UNKNOWN_GROUP"
   | "ALREADY_GROUPED"
   | "EMPTY_SECTION"
-  | "DIFFERENT_OB";
+  | "DIFFERENT_OB"
+  | "WORKSTATION_MERGED";
 
 export type EditEffect =
   | { kind: "note"; message: string }
@@ -335,28 +336,17 @@ export function addWorkstation(layout: LayoutInput, a: { mcType?: string } = {})
 export function removeWorkstation(layout: LayoutInput, a: { wsId: string }): EditResult {
   const ws = findWs(layout, a.wsId);
   if (!ws) return err("UNKNOWN_WORKSTATION", `Workstation ${a.wsId} does not exist.`);
+  // A merged workstation can't be removed: it must be unmerged first.
+  const group = layout.mergeConfigs?.find((c) => c.wsIds.includes(ws.no));
+  if (group) {
+    const others = group.wsIds.filter((n) => n !== ws.no).map((n) => `WS${n}`).join(", ");
+    return err("WORKSTATION_MERGED", `${wsLabel(ws)} is merged with ${others}, so it can't be removed. Unmerge it first, then remove it.`);
+  }
   const effects: EditEffect[] = [];
-  let next: LayoutInput = { ...layout, workstations: layout.workstations.filter((w) => w.id !== ws.id) };
+  const next: LayoutInput = { ...layout, workstations: layout.workstations.filter((w) => w.id !== ws.id) };
   const orphaned = seqsOf(ws.assignOps).filter((seq) => !next.workstations.some((w) => w.assignOps.some((r) => r.seq === seq)));
   if (orphaned.length > 0) effects.push({ kind: "note", message: `Removing ${wsLabel(ws)} leaves operation${orphaned.length > 1 ? "s" : ""} ${orphaned.join(", ")} unassigned.` });
   if (ws.supportOps.length > 0) effects.push({ kind: "note", message: `The support ${wsLabel(ws)} gave to operation${ws.supportOps.length > 1 ? "s" : ""} ${seqsOf(ws.supportOps).join(", ")} is removed with it.` });
-  if (layout.mergeConfigs?.some((c) => c.wsIds.includes(ws.no))) {
-    const configs = [];
-    for (const c of layout.mergeConfigs ?? []) {
-      if (!c.wsIds.includes(ws.no)) {
-        configs.push(c);
-        continue;
-      }
-      const rest = c.wsIds.filter((n) => n !== ws.no);
-      if (rest.length >= 2) {
-        configs.push({ ...c, wsIds: rest });
-        effects.push({ kind: "note", message: `${wsLabel(ws)} left its merged group; WS${rest.join(", WS")} stay merged. Available minutes were not changed.` });
-      } else {
-        effects.push({ kind: "note", message: `${wsLabel(ws)}'s merged group had one workstation left and was dissolved. Available minutes were not changed.` });
-      }
-    }
-    next = { ...next, mergeConfigs: configs };
-  }
   return done(next, [...effects, ...manualSmvMembershipEffects(layout, next)]);
 }
 

@@ -20,7 +20,7 @@ export function addWorkstationsEdit(countText: string, mcType: string): { ok: tr
 }
 
 export interface RemovalPreview {
-  /** No operations, support or merge membership: removed without a dialog (E3). */
+  /** No operations or support: removed without a dialog (E3). Merged WS are refused by the edit. */
   simple: boolean;
   effects: EditEffect[];
   edit: LayoutEdit;
@@ -32,8 +32,7 @@ export function removalPreview(layout: LayoutInput, wsId: string): { ok: true; v
   const r = applyEdit(layout, edit);
   if (!r.ok) return { ok: false, error: r.reason };
   const ws = layout.workstations.find((w) => w.id === wsId) as Workstation;
-  const merged = (layout.mergeConfigs ?? []).some((c) => c.wsIds.includes(ws.no));
-  const simple = ws.assignOps.length === 0 && ws.supportOps.length === 0 && !merged;
+  const simple = ws.assignOps.length === 0 && ws.supportOps.length === 0;
   return { ok: true, value: { simple, effects: r.effects, edit } };
 }
 

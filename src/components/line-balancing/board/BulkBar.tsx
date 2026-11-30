@@ -19,7 +19,7 @@ export default function BulkBar() {
     if (board.perform(r.edit, text)) board.clearSelection();
   };
   return (
-    <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-[#7367f0]/40 bg-[#7367f0]/10 px-3 py-2 text-sm" role="region" aria-label="Bulk actions">
+    <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-b-lg border border-[#7367f0]/40 bg-[#efeefe] px-3 py-2 text-sm shadow-md dark:bg-[#272a4a]" role="region" aria-label="Bulk actions">
       <span className="font-medium">{n} selected</span>
       <MoveToMenu
         compact={false}

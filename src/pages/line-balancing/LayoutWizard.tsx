@@ -108,7 +108,14 @@ export default function LayoutWizard() {
       <WizardStepper step={state.step} canEnter={(s) => canEnterStep(state, s)} onSelect={go} />
 
       {state.step === 0 && <StyleLineStep master={master} state={state} dispatch={dispatch} hasMachineOverrides={Object.keys(state.machineText).length > 0} />}
-      {state.step === 1 && style && <OperationsStep ob={style.ob} derived={derived} />}
+      {state.step === 1 && style && (
+        <OperationsStep
+          ob={style.ob}
+          derived={derived}
+          summary={master.styles.find((s) => s.id === style.id)}
+          lineName={master.lines.find((l) => l.id === state.lineId)?.name}
+        />
+      )}
       {state.step === 2 && <ResourcesStep master={master} state={state} derived={derived} dispatch={dispatch} plannedMpAlert={plannedMpAlert && plannedMpMissing(state)} />}
       {state.step === 3 && (
         <StartStep master={master} state={state} derived={derived} optimizer={optimizer} onRun={run} onCancel={() => client.cancel()} onCreate={(s) => void create(s)} saving={saving} saveError={saveError} />

@@ -113,14 +113,27 @@ describe("Phase 4b — G1 every edit: pure, exact, engine-valid", () => {
     assert.equal(empty.layout.workstations[0]?.no, 1);
   });
 
-  it("G3 removeWorkstation lists every cascade (unassigned ops, lost support, merge change)", () => {
-    const r = run({ kind: "removeWorkstation", wsId: "ws-6" });
-    assert.equal(r.layout.workstations.some((w) => w.id === "ws-6"), false);
-    assert.deepEqual(r.layout.mergeConfigs, []);
-    assert.match(notes(r.effects), /merged group had one workstation left and was dissolved/);
+  it("G3 removeWorkstation lists every cascade (unassigned ops, lost support)", () => {
     const support = run({ kind: "removeWorkstation", wsId: "ws-4" });
     assert.match(notes(support.effects), /operation 3 unassigned/);
     assert.match(notes(support.effects), /support WS4 gave to operation 5/);
+  });
+
+  it("removeWorkstation refuses a merged workstation and changes nothing", () => {
+    const layout = allFeaturesLayout();
+    const before = JSON.stringify(layout);
+    for (const wsId of ["ws-6", "ws-7"]) {
+      const r = applyEdit(layout, { kind: "removeWorkstation", wsId });
+      assert.equal(r.ok, false);
+      if (!r.ok) {
+        assert.equal(r.code, "WORKSTATION_MERGED");
+        assert.match(r.reason, /merged with WS[67].*Unmerge it first/);
+      }
+    }
+    assert.equal(JSON.stringify(layout), before);
+    const unmerged = run({ kind: "unmergeWorkstations", wsId: "ws-6" });
+    const removed = run({ kind: "removeWorkstation", wsId: "ws-6" }, unmerged.layout);
+    assert.equal(removed.layout.workstations.some((w) => w.id === "ws-6"), false);
   });
 
   it("G3 renumberWorkstations needs every id once and updates merged groups (listed)", () => {

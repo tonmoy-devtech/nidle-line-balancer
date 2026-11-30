@@ -69,7 +69,7 @@ describe("Phase 4d-3 — add N workstations (D7, E6)", () => {
 });
 
 describe("Phase 4d-3 — removal dry-run (E3)", () => {
-  it("lists exactly the edit's effects; non-empty / merged needs a dialog; empty is simple", () => {
+  it("lists exactly the edit's effects; non-empty needs a dialog; merged is refused; empty is simple", () => {
     const layout = allFeaturesDoc().layout;
     const p = removalPreview(layout, "ws-5");
     assert.ok(p.ok);
@@ -80,7 +80,7 @@ describe("Phase 4d-3 — removal dry-run (E3)", () => {
     assert.equal(p.value.simple, false);
     assert.ok(p.value.effects.some((e) => e.kind === "manualSmvSectionEmptied"), "M-SMV drop is announced");
     const merged = removalPreview(layout, "ws-6");
-    assert.ok(merged.ok && !merged.value.simple && merged.value.effects.some((e) => /dissolved/.test(e.message)));
+    assert.ok(!merged.ok && /Unmerge it first/.test(merged.error));
     const added = applyEdit(layout, { kind: "addWorkstation" });
     assert.ok(added.ok);
     if (added.ok) {
