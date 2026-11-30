@@ -137,9 +137,7 @@ export default function SuggestResults() {
             <Sparkles size={14} aria-hidden /> {result || state.status === "cancelled" || state.status === "failed" ? "Run AI Suggest again" : "Run AI Suggest"}
           </button>
         </div>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          Algorithmic optimization on this computer (no AI service, no LLM): three objectives, each explained, with honest optimality notes.
-        </p>
+
 
         {blockers.length > 0 && (
           <div className={ui.notice.warn} role="status">

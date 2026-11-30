@@ -1,5 +1,5 @@
 import { useMemo, useState, type Dispatch } from "react";
-import { Info, Search } from "lucide-react";
+import { AlertTriangle, Info, Search } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
 import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import { formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
@@ -8,19 +8,21 @@ import { lineInventory, type MasterData } from "../../../services/line-balancing
 import type { SettingField, WizardAction, WizardDerived, WizardState } from "../../../utils/line-balancing/wizard/wizardState.ts";
 import { describeDefaultRules } from "../../../utils/app/provisionalRuleCatalog.ts";
 
-const FIELDS: { field: SettingField; label: string; unit: string; hint?: string }[] = [
-  { field: "plannedMP", label: "Planned MP", unit: "persons", hint: "Operators for Maximum Output and Best Skill Fit. A whole number; never rounded." },
+const FIELDS: { field: SettingField; label: string; unit: string; hint?: string; required?: boolean }[] = [
+  { field: "plannedMP", label: "Planned MP", unit: "persons", hint: "Required. Operators for Maximum Output and Best Skill Fit. A whole number; never rounded.", required: true },
   { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr", hint: "Optional. Used by Minimum Manpower; if empty, it targets Maximum Output's predicted output." },
   { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%" },
   { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%" },
   { field: "expectedNptPct", label: "Expected NPT", unit: "%", hint: "Applied only to predicted output (approved rule Q4)." },
 ];
 
-export default function ResourcesStep({ master, state, derived, dispatch }: {
+export default function ResourcesStep({ master, state, derived, dispatch, plannedMpAlert = false }: {
   master: MasterData;
   state: WizardState;
   derived: WizardDerived;
   dispatch: Dispatch<WizardAction>;
+  /** Shown after trying to continue without a Planned MP. */
+  plannedMpAlert?: boolean;
 }) {
   const { dataset } = master;
   const style = master.styles.find((s) => s.id === state.styleId);
@@ -53,18 +55,29 @@ export default function ResourcesStep({ master, state, derived, dispatch }: {
         <div className={ui.cardHeader}>
           <h2 id="settings-heading" className="text-sm font-semibold">Settings</h2>
         </div>
+        {plannedMpAlert && (
+          <p className={`mx-4 mt-4 flex items-start gap-2 ${ui.notice.warn}`} role="alert">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+            <span><b>Planned MP is required.</b> Enter the number of persons (a whole number, 1 or more) before continuing to Start.</span>
+          </p>
+        )}
         <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {FIELDS.map(({ field, label, unit, hint }) => {
+          {FIELDS.map(({ field, label, unit, hint, required }) => {
             const err = errors[field];
             return (
               <div key={field}>
-                <label className={ui.label} htmlFor={`setting-${field}`}>{label} <span className="font-normal text-gray-400">({unit})</span></label>
+                <label className={ui.label} htmlFor={`setting-${field}`}>
+                  {label} <span className="font-normal text-gray-400">({unit})</span>
+                  {required && <span className="text-rose-600 dark:text-rose-400" aria-hidden> *</span>}
+                </label>
                 <input
                   id={`setting-${field}`}
                   inputMode="decimal"
                   className={`${ui.input} ${err ? ui.inputError : ""}`}
                   value={state.settings[field]}
                   onChange={(e) => dispatch({ type: "setSetting", field, text: e.target.value })}
+                  required={required}
+                  aria-required={required || undefined}
                   aria-invalid={!!err}
                   aria-describedby={`setting-${field}-help`}
                 />

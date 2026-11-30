@@ -16,7 +16,7 @@ import { useOptimizerWorker } from "../../hooks/useOptimizerWorker.ts";
 import { browserLayoutService, randomId } from "../../services/line-balancing/layoutDocument.service.ts";
 import { buildWizardDocument, type WizardSource } from "../../utils/line-balancing/wizard/wizardDocument.ts";
 import { loadMasterData, type MasterData } from "../../services/line-balancing/masterData.service.ts";
-import { canEnterStep, deriveWizard, initialWizardState, wizardReducer, type WizardStep } from "../../utils/line-balancing/wizard/wizardState.ts";
+import { canEnterStep, deriveWizard, initialWizardState, plannedMpMissing, wizardReducer, type WizardStep } from "../../utils/line-balancing/wizard/wizardState.ts";
 
 export default function LayoutWizard() {
   const [master, setMaster] = useState<MasterData | null>(null);
@@ -34,7 +34,18 @@ export default function LayoutWizard() {
   }, []);
 
   const derived = useMemo(() => (master ? deriveWizard(master.dataset, state) : null), [master, state]);
-  const go = (step: WizardStep) => canEnterStep(state, step) && dispatch({ type: "goTo", step });
+  // Planned MP is required before Start: stay on (or return to) Resources with a warning.
+  const [plannedMpAlert, setPlannedMpAlert] = useState(false);
+  const go = (step: WizardStep) => {
+    if (!canEnterStep(state, step)) return;
+    if (step === 3 && plannedMpMissing(state)) {
+      setPlannedMpAlert(true);
+      if (state.step !== 2) dispatch({ type: "goTo", step: 2 });
+      setTimeout(() => document.getElementById("setting-plannedMP")?.focus(), 0);
+      return;
+    }
+    dispatch({ type: "goTo", step });
+  };
   const { state: optimizer, client } = useOptimizerWorker();
   const service = useMemo(() => browserLayoutService(), []);
   const navigate = useNavigate();
@@ -98,7 +109,7 @@ export default function LayoutWizard() {
 
       {state.step === 0 && <StyleLineStep master={master} state={state} dispatch={dispatch} hasMachineOverrides={Object.keys(state.machineText).length > 0} />}
       {state.step === 1 && style && <OperationsStep ob={style.ob} derived={derived} />}
-      {state.step === 2 && <ResourcesStep master={master} state={state} derived={derived} dispatch={dispatch} />}
+      {state.step === 2 && <ResourcesStep master={master} state={state} derived={derived} dispatch={dispatch} plannedMpAlert={plannedMpAlert && plannedMpMissing(state)} />}
       {state.step === 3 && (
         <StartStep master={master} state={state} derived={derived} optimizer={optimizer} onRun={run} onCancel={() => client.cancel()} onCreate={(s) => void create(s)} saving={saving} saveError={saveError} />
       )}

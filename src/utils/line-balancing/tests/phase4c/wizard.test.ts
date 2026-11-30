@@ -11,7 +11,7 @@ import { emptyLayoutFor } from "../../layoutDocumentFactory.ts";
 import { buildPrecedenceGraph } from "../../precedence.ts";
 import { WarningCollector } from "../../lineBalancingValidation.ts";
 import { DEFAULT_SETTINGS, DEFAULT_AVAILABLE_MINUTES } from "../../lineBalancingConstants.ts";
-import { deriveWizard, initialWizardState, validateSettings, wizardReducer, canEnterStep, type WizardAction, type WizardState } from "../../wizard/wizardState.ts";
+import { deriveWizard, initialWizardState, plannedMpMissing, validateSettings, wizardReducer, canEnterStep, type WizardAction, type WizardState } from "../../wizard/wizardState.ts";
 import { describeOverrides } from "../../wizard/resourceOverrides.ts";
 import { blankLayout, onePerWorkstationLayout } from "../../wizard/manualStart.ts";
 import { buildWizardDocument } from "../../wizard/wizardDocument.ts";
@@ -39,6 +39,15 @@ describe("Phase 4c — W wizard state", () => {
     assert.equal(canEnterStep(s0, 0), true);
     assert.equal(canEnterStep(s0, 1), false);
     assert.equal(canEnterStep(ready(), 3), true);
+  });
+
+  it("Planned MP is required: missing while empty or blank, present once typed (even if invalid, which validation reports)", () => {
+    assert.equal(plannedMpMissing(initialWizardState()), true);
+    assert.equal(plannedMpMissing(apply(ready(), { type: "setSetting", field: "plannedMP", text: "   " })), true);
+    assert.equal(plannedMpMissing(ready()), false);
+    const invalid = apply(ready(), { type: "setSetting", field: "plannedMP", text: "2.5" });
+    assert.equal(plannedMpMissing(invalid), false);
+    assert.ok(deriveWizard(D, invalid).settingsValidation.errors.plannedMP);
   });
 
   it("D9: planned MP starts empty; other settings start at the approved v3 defaults", () => {
@@ -186,10 +195,10 @@ describe("Phase 4c — P presentation and D10 derived target", () => {
     const alt = (objective: LayoutAlternative["objective"], provenOptimal: boolean, status: "ok" | "infeasible" = "ok") =>
       ({ objective, status, optimality: { method: "", provenOptimal, lowerBound: 1, note: "" } });
     assert.deepEqual(optimalityLabel(alt("maxOutput", true)), { text: "Proven optimal output", tone: "proven" });
-    assert.deepEqual(optimalityLabel(alt("maxOutput", false)), { text: "Heuristic, not proven optimal", tone: "heuristic" });
+    assert.deepEqual(optimalityLabel(alt("maxOutput", false)), { text: "Estimated, not proven optimal", tone: "heuristic" });
     assert.deepEqual(optimalityLabel(alt("minManpower", true)), { text: "Proven minimum", tone: "proven" });
-    assert.deepEqual(optimalityLabel(alt("minManpower", false)), { text: "Heuristic, not proven minimal", tone: "heuristic" });
-    assert.deepEqual(optimalityLabel(alt("bestSkillFit", false)), { text: "Exact assignment on a heuristic plan", tone: "exact" });
+    assert.deepEqual(optimalityLabel(alt("minManpower", false)), { text: "Estimated, not proven minimal", tone: "heuristic" });
+    assert.deepEqual(optimalityLabel(alt("bestSkillFit", false)), { text: "Exact assignment on an estimated plan", tone: "exact" });
     assert.deepEqual(optimalityLabel(alt("maxOutput", true, "infeasible")), { text: "No feasible result", tone: "none" });
   });
 

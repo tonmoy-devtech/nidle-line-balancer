@@ -211,6 +211,9 @@ export function deriveWizard(dataset: LineBalancingDataset, state: WizardState):
   };
 }
 
+/** Planned MP is required: the wizard does not continue to Start while it is empty. */
+export const plannedMpMissing = (state: WizardState): boolean => state.settings.plannedMP.trim() === "";
+
 /** Steps the user may move to (no skipping past an incomplete step 1). */
 export function canEnterStep(state: WizardState, step: WizardStep): boolean {
   if (step === 0) return true;

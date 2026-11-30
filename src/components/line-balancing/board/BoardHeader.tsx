@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BarChart3, LayoutGrid, Loader2, Pencil, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
+import { BarChart3, ClipboardCheck, LayoutGrid, Loader2, Pencil, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import * as ui from "../../common/uiClasses.ts";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
@@ -9,7 +9,7 @@ import { OBJECTIVE_LABELS } from "../../../utils/line-balancing/optimizer/object
 const originText = (kind: string) => (kind in OBJECTIVE_LABELS ? `AI Suggest: ${OBJECTIVE_LABELS[kind as keyof typeof OBJECTIVE_LABELS]}` : kind === "manual" ? "Manual start" : kind === "restore" ? "Restored / edited version" : kind);
 
 /** Name (D18 rename), version, undo / redo, save; on the AI Suggest page only the name, status and a link back. */
-export default function BoardHeader({ view = "board" }: { view?: "board" | "suggest" | "analytics" }) {
+export default function BoardHeader({ view = "board" }: { view?: "board" | "suggest" | "analytics" | "review" }) {
   const ed = useLayoutEditor();
   const { doc, loaded, editable, approved } = ed;
   const [renaming, setRenaming] = useState(false);
@@ -91,6 +91,11 @@ export default function BoardHeader({ view = "board" }: { view?: "board" | "sugg
         {view !== "suggest" && (
           <Link to={layoutPath(doc.versionId, "suggest")} className={ui.buttonSecondary} title="AI Suggest for this layout">
             <Sparkles size={14} aria-hidden /> AI Suggest
+          </Link>
+        )}
+        {view !== "review" && (
+          <Link to={layoutPath(doc.versionId, "review")} className={ui.buttonSecondary} title="Review and approve this version">
+            <ClipboardCheck size={14} aria-hidden /> Review
           </Link>
         )}
         {view !== "analytics" && (

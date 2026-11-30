@@ -16,11 +16,11 @@ export function optimalityLabel(alt: Pick<LayoutAlternative, "objective" | "stat
   if (alt.status !== "ok") return { text: "No feasible result", tone: "none" };
   switch (alt.objective) {
     case "maxOutput":
-      return alt.optimality.provenOptimal ? { text: "Proven optimal output", tone: "proven" } : { text: "Heuristic, not proven optimal", tone: "heuristic" };
+      return alt.optimality.provenOptimal ? { text: "Proven optimal output", tone: "proven" } : { text: "Estimated, not proven optimal", tone: "heuristic" };
     case "minManpower":
-      return alt.optimality.provenOptimal ? { text: "Proven minimum", tone: "proven" } : { text: "Heuristic, not proven minimal", tone: "heuristic" };
+      return alt.optimality.provenOptimal ? { text: "Proven minimum", tone: "proven" } : { text: "Estimated, not proven minimal", tone: "heuristic" };
     case "bestSkillFit":
-      return { text: "Exact assignment on a heuristic plan", tone: "exact" };
+      return { text: "Exact assignment on an estimated plan", tone: "exact" };
   }
 }
 

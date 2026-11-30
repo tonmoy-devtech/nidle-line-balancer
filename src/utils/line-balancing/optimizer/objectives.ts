@@ -499,7 +499,7 @@ export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
   const lowerCycle = smv / n;
   const bottleneck = improved.evaluation.metrics.kpis.bottleneckWorkload ?? Number.POSITIVE_INFINITY;
   return finish(session, objective, improved, decisions, {
-    method: "Heuristic: RPW station construction + binary search on cycle + greedy merging + exact bottleneck operator assignment + best-improvement local search.",
+    method: "Estimated: RPW station construction + binary search on cycle + greedy merging + exact bottleneck operator assignment + best-improvement local search.",
     provenOptimal: Math.abs(bottleneck - lowerCycle) <= EPSILON,
     lowerBound: (n * 60) / smv,
     note: `Standard-pace output can never exceed ${((n * 60) / smv).toFixed(2)} pcs/hr with ${n} operators (potential output). Not proven optimal unless it reaches that bound.`,
@@ -624,7 +624,7 @@ export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlt
   const predictedOut = best.evaluation.metrics.kpis.predictedOutput ?? 0;
   const proven = Math.abs(used - lb) <= EPSILON;
   return finish(session, objective, best, decisions, {
-    method: `Heuristic: ${method}.`,
+    method: `Estimated: ${method}.`,
     provenOptimal: proven,
     lowerBound: lb,
     note: `Predicted output ${predictedOut.toFixed(2)} ≥ target ${target.toFixed(2)} pcs/hr. ` +
@@ -670,7 +670,7 @@ export function optimizeBestSkillFit(input: OptimizerInput, reference: LayoutAlt
     method: "Exact maximin operator assignment (largest smallest skill margin) on the Maximum Output station plan, under a predicted-output floor.",
     provenOptimal: false,
     lowerBound: null,
-    note: `${note} The assignment is exact for this station plan; the station plan itself is heuristic.`,
+    note: `${note} The assignment is exact for this station plan; the station plan itself is estimated.`,
   }, 0);
 }
 
