@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { AlertTriangle, GripVertical } from "lucide-react";
 import AssignListCell from "./AssignListCell.tsx";
+import SmvCell from "./SmvCell.tsx";
 import MoveToMenu from "./MoveToMenu.tsx";
 import { useBoard } from "./BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
@@ -10,7 +11,7 @@ import * as ui from "../../common/uiClasses.ts";
 
 const STATUS = { over: "Over UCL", under: "Under LCL", within: "OK" } as const;
 
-/** Operations (read-only OB, D2) with engine metrics and editable ASN / Sup WS lists. */
+/** Operations with editable SMV and ASN / Sup WS lists, and the engine metrics. */
 export default function OBTable() {
   const { doc, evaluation, editable } = useLayoutEditor();
   const board = useBoard();
@@ -21,7 +22,7 @@ export default function OBTable() {
     <section className="rounded-lg bg-white shadow-sm dark:bg-[#1a2232]" aria-labelledby="ob-heading">
       <div className={ui.cardHeader}>
         <h2 id="ob-heading" className="text-sm font-semibold">Operations ({rows.length})</h2>
-        <span className="text-xs text-gray-500 dark:text-gray-400">OB is read-only. Type WS numbers (e.g. 3, 4), drag a row onto a card, or use the row menu.</span>
+        <span className="text-xs text-gray-500 dark:text-gray-400">Edit an SMV and press Enter. Type WS numbers (e.g. 3, 4), drag a row onto a card, or use the row menu.</span>
       </div>
       <div className={`${ui.tableWrap} max-h-[32rem]`}>
         <table className="w-full min-w-[980px] text-sm">
@@ -67,7 +68,7 @@ export default function OBTable() {
                     {errors.length > 0 && <span className="ml-1 text-rose-600" title={errors.map((w) => w.message).join(" ")}><AlertTriangle size={12} className="inline" aria-label={`${errors.length} engine errors`} /></span>}
                   </td>
                   <td className={`${ui.td} font-mono text-xs`}>{op.mcType}</td>
-                  <td className={`${ui.td} font-mono`}>{formatNumber(op.smv, 3)}</td>
+                  <td className={ui.td}><SmvCell seq={op.seq} smv={op.smv} /></td>
                   <td className={ui.td}>{op.isTrainingRequired ? "TR" : ""}</td>
                   <td className={ui.td}><AssignListCell seq={op.seq} role="assign" current={assignedWsNos} /></td>
                   <td className={ui.td}><AssignListCell seq={op.seq} role="support" current={supportWsNos} /></td>

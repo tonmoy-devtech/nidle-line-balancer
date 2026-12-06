@@ -9,6 +9,7 @@ import { useBoard } from "../board/BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { parseNumberText } from "../../../utils/line-balancing/fieldParsing.ts";
 import { supportUsage } from "../../../utils/line-balancing/board/workstationActions.ts";
+import { checkPlacement } from "../../../utils/line-balancing/board/placementRules.ts";
 import { formatKpi } from "../../../utils/line-balancing/kpiFormat.ts";
 import * as ui from "../../common/uiClasses.ts";
 
@@ -30,7 +31,15 @@ export default function SupportDrawer({ wsId }: { wsId: string }) {
   const metrics = ed.evaluation.metrics.workstations.find((m) => m.id === wsId) ?? null;
   const usage = supportUsage(ws, ed.doc.layout.settings);
   const notes = [...ed.evaluation.metrics.warnings, ...ed.evaluation.constraints.warnings].filter((w) => w.wsNo === ws.no && SUPPORT_CODES.has(w.code));
-  const candidates = ed.doc.layout.ob.filter((o) => !ws.supportOps.some((r) => r.seq === o.seq)).sort((a, b) => a.seq - b.seq);
+  // v3 parity: every operation is listed; ones the placement rules refuse are disabled with the reason.
+  const candidates = ed.doc.layout.ob
+    .filter((o) => !ws.supportOps.some((r) => r.seq === o.seq))
+    .sort((a, b) => a.seq - b.seq)
+    .map((o) => {
+      const check = checkPlacement(ed.doc.layout, ws, o.seq, "support", ed.doc.context.helperMachineTypes);
+      const blocked = check.ok ? null : ws.assignOps.some((r) => r.seq === o.seq) ? "assigned here" : "M/C mismatch";
+      return { o, blocked, reason: check.ok ? "" : check.reason };
+    });
   const label = `WS${ws.no}`;
 
   return (
@@ -76,7 +85,11 @@ export default function SupportDrawer({ wsId }: { wsId: string }) {
               <label htmlFor={`add-sup-${ws.id}`} className="mb-1 block text-xs font-semibold text-gray-600 dark:text-gray-300">Add a supported operation</label>
               <select id={`add-sup-${ws.id}`} className={ui.input} value={adding} onChange={(e) => setAdding(e.target.value)}>
                 <option value="">Choose an operation…</option>
-                {candidates.map((o) => <option key={o.seq} value={o.seq}>{o.seq} {o.operation} ({o.mcType})</option>)}
+                {candidates.map(({ o, blocked, reason }) => (
+                  <option key={o.seq} value={o.seq} disabled={blocked !== null} title={reason || undefined}>
+                    {o.seq} {o.operation} ({o.mcType}){blocked ? ` — ${blocked}` : ""}
+                  </option>
+                ))}
               </select>
             </div>
             <button

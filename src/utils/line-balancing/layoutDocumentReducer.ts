@@ -34,7 +34,9 @@ export type EditorAction =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "load"; doc: LayoutDocument }
-  | { type: "saved"; doc: LayoutDocument };
+  | { type: "saved"; doc: LayoutDocument }
+  /** A board rule refused an edit before dispatch: shown like any refusal, nothing changes. */
+  | { type: "reject"; code: string; reason: string };
 
 export const contentOf = (doc: LayoutDocument): DocumentContent => ({
   layout: doc.layout,
@@ -117,6 +119,9 @@ export function layoutDocumentReducer(state: EditorState, action: EditorAction):
 
     case "saved":
       return { ...state, doc: action.doc, savedKey: editorContentKey(action.doc), lastError: null };
+
+    case "reject":
+      return { ...state, lastEffects: [], lastError: { code: action.code, reason: action.reason } };
 
     case "edit": {
       if (state.doc.status === "approved") {

@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { planDrop, previewEdit, EMPTY_SELECTION, type BoardSelection, type DragSource, type DropPreview } from "../../../utils/line-balancing/board/boardEdits.ts";
+import { applyPlacementRules } from "../../../utils/line-balancing/board/placementRules.ts";
 import type { LayoutEdit } from "../../../utils/line-balancing/layoutEdits.ts";
 
 /** Which side drawer is open (Phase 4d-3). */
@@ -60,7 +61,8 @@ interface BoardInteraction {
 const Ctx = createContext<BoardInteraction | null>(null);
 
 export function BoardInteractionProvider({ children }: { children: ReactNode }) {
-  const { doc, evaluation, edit, editable } = useLayoutEditor();
+  const { doc, evaluation, edit, editable, reject } = useLayoutEditor();
+  const helperTypes = doc.context.helperMachineTypes;
   const [source, setSource] = useState<DragSource | null>(null);
   const [keyboardGrab, setKeyboardGrab] = useState(false);
   const [hover, setHover] = useState<Hover | null>(null);
@@ -73,10 +75,17 @@ export function BoardInteractionProvider({ children }: { children: ReactNode }) 
 
   const announce = useCallback((text: string) => setAnnouncement(text), []);
 
-  /** Pre-checks with the engine (reason + new errors), then dispatches; returns whether it applied. */
+  /** Placement rules (nidle-react parity), then the engine pre-check (reason + new errors), then dispatch; returns whether it applied. */
   const perform = useCallback(
-    (e: LayoutEdit, description: string) => {
+    (requested: LayoutEdit, description: string) => {
       if (!editable) return false;
+      const guarded = applyPlacementRules(doc.layout, requested, helperTypes);
+      if (!guarded.ok) {
+        announce(`Not changed: ${guarded.reason}`);
+        reject("PLACEMENT_RULE", guarded.reason);
+        return false;
+      }
+      const e = guarded.edit;
       const p = previewEdit(doc, evaluation, e);
       if (!p.ok) {
         announce(`Not changed: ${p.reason}`);
@@ -88,7 +97,7 @@ export function BoardInteractionProvider({ children }: { children: ReactNode }) 
       announce(`${description}.${n > 0 ? ` ${n} new engine error${n === 1 ? "" : "s"}: ${p.newErrors.map((w) => w.message).join(" ")}` : ""}`);
       return true;
     },
-    [announce, doc, edit, editable, evaluation],
+    [announce, doc, edit, editable, evaluation, helperTypes, reject],
   );
 
   const endDrag = useCallback(() => {
@@ -170,9 +179,12 @@ export function BoardInteractionProvider({ children }: { children: ReactNode }) 
   // D5: one trial evaluation per (source, target, copy) — not per mouse move.
   const preview = useMemo(() => {
     if (!source || !hover) return null;
-    const plan = planDrop(doc.layout, source, hover.wsId, hover.copy);
+    const planned = planDrop(doc.layout, source, hover.wsId, hover.copy);
+    const guarded = planned.kind === "edit" ? applyPlacementRules(doc.layout, planned.edit, helperTypes) : null;
+    const plan: ReturnType<typeof planDrop> =
+      planned.kind !== "edit" || !guarded ? planned : guarded.ok ? { ...planned, edit: guarded.edit } : { kind: "none", reason: guarded.reason };
     return { wsId: hover.wsId, plan, result: plan.kind === "edit" ? previewEdit(doc, evaluation, plan.edit) : null };
-  }, [doc, evaluation, hover, source]);
+  }, [doc, evaluation, helperTypes, hover, source]);
 
   // Keep the selection consistent with the document (undo / redo / edits).
   useEffect(() => {

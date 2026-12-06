@@ -12,6 +12,7 @@ import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { LINE_BALANCING_DATASET } from "../../../static-data/line-balancing/index.ts";
 import { parseNumberText } from "../../../utils/line-balancing/fieldParsing.ts";
 import { sectionManualSmv } from "../../../utils/line-balancing/layoutEdits.ts";
+import { machineTypeLocked } from "../../../utils/line-balancing/board/placementRules.ts";
 import { formatKpi } from "../../../utils/line-balancing/kpiFormat.ts";
 import { TECH_DETAIL_FIELDS } from "../../../utils/line-balancing/techDetails.ts";
 import * as ui from "../../common/uiClasses.ts";
@@ -91,7 +92,7 @@ export default function WorkstationDrawer({ wsId, focus }: { wsId: string; focus
   return (
     <Drawer title={`Workstation ${ws.no}`} subtitle={readOnly ? "Read-only" : "Changes apply on Enter or when leaving a field; each is one undo step."} onClose={board.closeDrawer} initialFocusId={focus ? `msmv-${focus}-${ws.id}` : undefined}>
       <section className="grid gap-3 sm:grid-cols-2">
-        <TextField id={`mc-${ws.id}`} label="Machine type" value={ws.mcType} listId="machine-types" readOnly={readOnly} help="Pick a master type or type a code; kept as typed." onCommit={(v) => perform({ kind: "setMachineType", wsId: ws.id, mcType: v }, `${label} machine set to ${v || "none"}`)} />
+        <TextField id={`mc-${ws.id}`} label="Machine type" value={ws.mcType} listId="machine-types" readOnly={readOnly || machineTypeLocked(ws, ed.doc.context.helperMachineTypes)} help={machineTypeLocked(ws, ed.doc.context.helperMachineTypes) ? "Locked while the workstation holds operations (helper machines excepted). Remove its operations to change it." : "Pick a master type or type a code; kept as typed. Set from the first assigned operation when empty."} onCommit={(v) => perform({ kind: "setMachineType", wsId: ws.id, mcType: v }, `${label} machine set to ${v || "none"}`)} />
         <datalist id="machine-types">{LINE_BALANCING_DATASET.machineTypes.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}</datalist>
         <div className="sm:col-span-2">
           <p className="mb-1 text-xs font-semibold text-gray-600 dark:text-gray-300">Operator</p>

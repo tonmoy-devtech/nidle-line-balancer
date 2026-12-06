@@ -58,6 +58,8 @@ export type LayoutEdit =
   | { kind: "setAvailableMinutes"; wsId: string; minutes: number }
   | { kind: "setAssignedMinutes"; wsId: string; minutes: number | null }
   | { kind: "setManualSmv"; wsId: string; section: SectionKind; value: number }
+  /** One OB operation's SMV (min/pc), edited from the Operations table. */
+  | { kind: "setOperationSmv"; seq: number; smv: number }
   | { kind: "setOperator"; wsId: string; operator: string }
   | { kind: "setMachineType"; wsId: string; mcType: string }
   | { kind: "setDevice"; wsId: string; deviceId: string }
@@ -305,6 +307,30 @@ export function setManualSmv(layout: LayoutInput, a: { wsId: string; section: Se
     previousValue: before.state === "set" ? before.value : null, value: a.value,
     message: `${wsLabel(ws)} ${sectionLabel(a.section)} M-SMV set to ${a.value}${a.value === 0 ? " (no override)" : ""} for operations [${seqsOf(refs).join(", ")}].`,
   }]);
+}
+
+/**
+ * One OB operation's SMV, stored exactly as given (the engine reports an
+ * invalid SMV). Workstation Manual SMV values are kept as typed; sections that
+ * carry one over this operation are listed so the user can check them.
+ */
+export function setOperationSmv(layout: LayoutInput, a: { seq: number; smv: number }): EditResult {
+  if (!isStorableNumber(a.smv)) return badNumber("SMV", a.smv);
+  const op = layout.ob.find((o) => o.seq === a.seq);
+  if (!op) return err("UNKNOWN_OPERATION", `Operation ${a.seq} is not in the OB.`);
+  if (op.smv === a.smv) return err("INVALID_ARGUMENT", `Operation ${a.seq} SMV is already ${a.smv}.`);
+  const effects: EditEffect[] = [{ kind: "note", message: `Operation ${a.seq} "${op.operation}" SMV changed from ${op.smv} to ${a.smv}. AI Suggest results computed before this change no longer apply.` }];
+  for (const ws of [...layout.workstations].sort((x, y) => x.no - y.no)) {
+    for (const section of ["assign", "support"] as const) {
+      const refs = refsOf(ws, section);
+      const m = sectionManualSmv(refs);
+      if (m.state === "set" && refs.some((r) => r.seq === a.seq)) {
+        effects.push({ kind: "note", message: `${wsLabel(ws)} ${sectionLabel(section)} M-SMV ${m.value} is kept as typed; check it against the new section SMV.` });
+      }
+    }
+  }
+  const ob = layout.ob.map((o) => (o.seq === a.seq ? { ...o, smv: a.smv } : o));
+  return done({ ...layout, ob }, effects);
 }
 
 function setWsText(layout: LayoutInput, wsId: string, field: "operator" | "mcType" | "deviceId", value: string): EditResult {
@@ -570,6 +596,7 @@ export function applyEdit(layout: LayoutInput, edit: LayoutEdit): EditResult {
       case "setAvailableMinutes": return setAvailableMinutes(layout, edit);
       case "setAssignedMinutes": return setAssignedMinutes(layout, edit);
       case "setManualSmv": return setManualSmv(layout, edit);
+      case "setOperationSmv": return setOperationSmv(layout, edit);
       case "setOperator": return setOperator(layout, edit);
       case "setMachineType": return setMachineType(layout, edit);
       case "setDevice": return setDevice(layout, edit);

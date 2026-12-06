@@ -21,6 +21,19 @@ export function parseNumberText(text: string, opts: { allowEmpty?: boolean; labe
   return { ok: true, value: n };
 }
 
+/** Highest SMV an operation may be given (min/pc), as in the nidle-react OB table. */
+export const MAX_OPERATION_SMV = 100;
+
+/** An OB operation's SMV: more than 0 and at most 100 min/pc. The text itself is never rounded. */
+export function parseOperationSmv(text: string): Parsed {
+  const r = parseNumberText(text, { label: "SMV" });
+  if (!r.ok) return r;
+  const n = r.value as number;
+  if (n <= 0) return { ok: false, error: "SMV must be more than 0." };
+  if (n > MAX_OPERATION_SMV) return { ok: false, error: `SMV cannot be more than ${MAX_OPERATION_SMV}.` };
+  return r;
+}
+
 export type SettingField = "plannedMP" | "targetOutputPerHour" | "targetEfficiencyPct" | "balanceTolerancePct" | "expectedNptPct";
 
 /** One setting, validated with the engine's conditions. The text itself is never changed. */

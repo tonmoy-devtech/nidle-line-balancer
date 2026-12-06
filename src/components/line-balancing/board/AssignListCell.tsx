@@ -2,12 +2,15 @@ import { useEffect, useId, useState } from "react";
 import { useBoard } from "./BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { listEdits } from "../../../utils/line-balancing/board/boardEdits.ts";
+import { applyPlacementRules } from "../../../utils/line-balancing/board/placementRules.ts";
 import type { SectionKind } from "../../../types/pre-production/lineBalancingUi.types.ts";
 
 /**
  * Typed ASN / Sup WS list (v3 parity). Committed on Enter or blur; Escape
  * reverts. Unknown WS numbers are refused with the valid list and the typed
  * text is kept (D8): nothing is created, renumbered or silently dropped.
+ * The v3 placement rules (assign ↔ support on one WS, M/C mismatch) refuse
+ * the whole list the same way.
  */
 export default function AssignListCell({ seq, role, current }: { seq: number; role: SectionKind; current: number[] }) {
   const { doc, editable } = useLayoutEditor();
@@ -27,6 +30,10 @@ export default function AssignListCell({ seq, role, current }: { seq: number; ro
   const commit = () => {
     const r = listEdits(doc.layout, seq, role, text);
     if (!r.ok) return setError(r.error);
+    if (r.edit) {
+      const g = applyPlacementRules(doc.layout, r.edit, doc.context.helperMachineTypes);
+      if (!g.ok) return setError(g.reason);
+    }
     setError(null);
     setPending(false);
     if (r.edit) board.perform(r.edit, r.description);
