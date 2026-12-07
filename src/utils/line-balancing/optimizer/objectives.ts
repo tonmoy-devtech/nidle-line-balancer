@@ -630,7 +630,7 @@ export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlt
     note: `Predicted output ${predictedOut.toFixed(2)} ≥ target ${target.toFixed(2)} pcs/hr. ` +
       (proven ? `Uses ${used} operators = predicted-output lower bound (${lb}): proven minimum.`
         : `Uses ${used} operators; predicted-output lower bound is ${lb} (gap ${used - lb}). Not proven minimal.`) +
-      ` Approved planning bound F5 at ${effPct} % efficiency = ${f5 ?? "—"} (reference only; not a valid bound when operators exceed that efficiency).`,
+      ` Minimum MP at ${effPct} % efficiency = ${f5 ?? "—"} (reference only; not a valid bound when operators exceed that efficiency).`,
   }, accepted);
 }
 

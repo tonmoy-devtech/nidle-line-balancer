@@ -24,7 +24,7 @@ export const KPI_DEFINITIONS = {
   minSkillMargin: { label: "Smallest skill margin", unit: "", decimals: 2 },
   averagePerformance: { label: "Average performance", unit: "×", decimals: 2 },
   historyBackedSharePct: { label: "History-backed allocations", unit: "%", decimals: 0 },
-  minimumMP: { label: "Minimum MP (F5, reference)", unit: "persons", decimals: 0 },
+  minimumMP: { label: "Minimum MP (reference)", unit: "persons", decimals: 0 },
   targetOutput: { label: "Target output", unit: "pcs/hr", decimals: 2 },
   // Phase 4d board
   plannedMP: { label: "Planned MP", unit: "persons", decimals: 0 },

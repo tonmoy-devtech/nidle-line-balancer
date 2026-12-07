@@ -68,7 +68,7 @@ export default function BoardHeader({ view = "board" }: { view?: "board" | "sugg
         )}
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
           {doc.styleLabel} ·{" "}
-          <span className="font-semibold text-gray-700 dark:text-gray-200" title="Total SMV of the style: sum of the operation SMVs in the Operations table (F1)">
+          <span className="font-semibold text-gray-700 dark:text-gray-200" title="Total SMV of the style: sum of the operation SMVs in the Operations table">
             Total SMV <span className="font-mono">{formatNumber(styleSmv, 2)}</span> min/pc
           </span>{" "}
           · {doc.lineId} · v{doc.versionNo} ({doc.status}{loaded.archived ? ", archived" : ""}) · rev {doc.revision} · {originText(doc.origin.kind)}

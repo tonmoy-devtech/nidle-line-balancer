@@ -89,7 +89,7 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
         <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-gray-100 px-4 py-3 text-xs text-gray-600 dark:border-gray-800 dark:text-gray-300">
           <span><Info size={12} className="mr-1 inline" aria-hidden />Reference only:</span>
           <span>Present operators: <b>{presentCount}</b> of {dataset.operators.length}</span>
-          <span>{f5 === null ? "Minimum MP (F5): set a valid target to see it" : <>Minimum MP (F5 at target efficiency): <b>{f5}</b></>}</span>
+          <span>{f5 === null ? "Minimum MP: set a valid target to see it" : <>Minimum MP (at target efficiency): <b>{f5}</b></>}</span>
           <span>Support mode: minutes (AI Suggest layouts always use minutes; change it on the board)</span>
         </div>
       </section>

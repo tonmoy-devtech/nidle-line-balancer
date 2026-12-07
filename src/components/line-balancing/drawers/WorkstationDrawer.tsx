@@ -126,7 +126,7 @@ export default function WorkstationDrawer({ wsId, focus }: { wsId: string; focus
             onCommit={(v) => perform({ kind: "setAssignedMinutes", wsId: ws.id, minutes: v }, v === null ? `${label} assigned minutes derived` : `${label} assigned minutes set to ${v}`)}
             help={`Empty = derived as available − support. Engine uses ${formatKpi("minutes", metrics?.assignedMinutes ?? null)} (${metrics?.assignedMinutesSource ?? "—"}).`}
           />
-          <NumberField id={`sup-${ws.id}`} label="Workstation support" unit="min/hr" value={ws.supMin} parse={(t) => parseNumberText(t, { label: "Support minutes" })} readOnly={readOnly} onCommit={(v) => perform({ kind: "setWorkstationSupportMinutes", wsId: ws.id, minutes: v as number }, `${label} support minutes set to ${v}`)} help="Minutes mode: when > 0 it replaces the per-operation minutes (F7)." />
+          <NumberField id={`sup-${ws.id}`} label="Workstation support" unit="min/hr" value={ws.supMin} parse={(t) => parseNumberText(t, { label: "Support minutes" })} readOnly={readOnly} onCommit={(v) => perform({ kind: "setWorkstationSupportMinutes", wsId: ws.id, minutes: v as number }, `${label} support minutes set to ${v}`)} help="Minutes mode: when > 0 it replaces the per-operation minutes." />
         </div>
         {check && (
           <p className={`text-xs ${check.valid ? "text-emerald-700 dark:text-emerald-300" : "font-medium text-rose-700 dark:text-rose-300"}`} role="status">

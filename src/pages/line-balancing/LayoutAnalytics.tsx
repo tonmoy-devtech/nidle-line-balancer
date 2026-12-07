@@ -172,8 +172,8 @@ export default function LayoutAnalytics() {
     <div className="space-y-4">
       <BoardHeader view="analytics" />
       <WhatIfPanel />
-      <BarChart title="Operation workload (control chart)" unit="Workload per operation, min/pc (F12)" model={workload} />
-      <BarChart title="Operator load" unit="Load per operator unit, min/pc (merged groups as one, F19)" model={loads} />
+      <BarChart title="Operation workload (control chart)" unit="Workload per operation, min/pc" model={workload} />
+      <BarChart title="Operator load" unit="Load per operator unit, min/pc (merged groups as one)" model={loads} />
       <SkillHeatMap />
     </div>
   );

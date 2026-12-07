@@ -72,7 +72,7 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
   it("the note always states predicted ≥ target and shows F5 only as a reference", () => {
     const a = optimizeMinManpower(withTarget(120));
     assert.match(a.optimality.note, /Predicted output 120\.00 ≥ target 120\.00/);
-    assert.match(a.optimality.note, /F5 at 85 % efficiency = 5 \(reference only/, "F5 says 5, yet 4 operators provably suffice");
+    assert.match(a.optimality.note, /Minimum MP at 85 % efficiency = 5 \(reference only/, "F5 says 5, yet 4 operators provably suffice");
   });
   it("without a target it needs the Max Output reference", () => {
     assert.equal(optimizeMinManpower(toyInput(6)).status, "infeasible");

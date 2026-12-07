@@ -75,7 +75,7 @@ for (const style of D.styles) {
       assert.equal(alts[1]?.optimality.lowerBound, lb);
       assert.ok((k?.layoutMP ?? 0) >= lb);
       assert.equal(alts[1]?.optimality.provenOptimal, Math.abs((k?.layoutMP ?? 0) - lb) < 1e-9);
-      assert.match(alts[1]?.optimality.note ?? "", new RegExp(`F5 at 85 % efficiency = ${minimumManpower(k?.styleSmv ?? 0, 100, 85)}`));
+      assert.match(alts[1]?.optimality.note ?? "", new RegExp(`Minimum MP at 85 % efficiency = ${minimumManpower(k?.styleSmv ?? 0, 100, 85)}`));
     });
     it("Best Skill Fit keeps ≥ 95 % of Max Output and never lowers the smallest skill margin", () => {
       const max = alts[0]?.evaluation?.metrics.kpis.predictedOutput ?? 0;
