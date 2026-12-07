@@ -115,6 +115,9 @@ interface OperationAccumulator {
   blocked: boolean;
 }
 
+/** Message text only: 2 decimals (0.00); the computed values stay unrounded. */
+const fmt2 = (v: number | null | undefined): string => (v === null || v === undefined || !Number.isFinite(v) ? "—" : v.toFixed(2));
+
 export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
   const warnings = new WarningCollector();
   const settings = validateSettings(input.settings, warnings);
@@ -296,10 +299,10 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     const status = controlStatus(workload, limits);
     if (status === "over") {
       warnings.add("OVER_UCL", "warning",
-        `Operation seq ${op.seq} "${op.operation}" workload ${workload} min is above UCL ${limits?.ucl} min.`, { seq: op.seq });
+        `Operation seq ${op.seq} "${op.operation}" workload ${fmt2(workload)} min is above UCL ${fmt2(limits?.ucl)} min.`, { seq: op.seq });
     } else if (status === "under") {
       warnings.add("UNDER_LCL", "info",
-        `Operation seq ${op.seq} "${op.operation}" workload ${workload} min is below LCL ${limits?.lcl} min.`, { seq: op.seq });
+        `Operation seq ${op.seq} "${op.operation}" workload ${fmt2(workload)} min is below LCL ${fmt2(limits?.lcl)} min.`, { seq: op.seq });
     }
 
     const aMan = blocked ? null : allocatedManpower(allocated);

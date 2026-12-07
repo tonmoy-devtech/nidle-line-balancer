@@ -5,6 +5,7 @@ import Spinner from "../../common/Spinner.tsx";
 import * as ui from "../../common/uiClasses.ts";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { layoutPath } from "../../../utils/app/navigation.ts";
+import { formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
 import { OBJECTIVE_LABELS } from "../../../utils/line-balancing/optimizer/objectives.ts";
 
 const originText = (kind: string) => (kind in OBJECTIVE_LABELS ? `AI Suggest: ${OBJECTIVE_LABELS[kind as keyof typeof OBJECTIVE_LABELS]}` : kind === "manual" ? "Manual start" : kind === "restore" ? "Restored / edited version" : kind);
@@ -12,7 +13,9 @@ const originText = (kind: string) => (kind in OBJECTIVE_LABELS ? `AI Suggest: ${
 /** Name (D18 rename), version, undo / redo, save; on the AI Suggest page only the name, status and a link back. */
 export default function BoardHeader({ view = "board" }: { view?: "board" | "suggest" | "analytics" | "review" }) {
   const ed = useLayoutEditor();
-  const { doc, loaded, editable, approved } = ed;
+  const { doc, loaded, editable, approved, evaluation } = ed;
+  /** Engine F1: Σ SMV of the current (possibly edited) OB, so every SMV edit shows here at once. */
+  const styleSmv = evaluation.metrics.kpis.styleSmv;
   const [renaming, setRenaming] = useState(false);
   const [text, setText] = useState(doc.name);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -64,7 +67,11 @@ export default function BoardHeader({ view = "board" }: { view?: "board" | "sugg
           </h1>
         )}
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          {doc.styleLabel} · {doc.lineId} · v{doc.versionNo} ({doc.status}{loaded.archived ? ", archived" : ""}) · rev {doc.revision} · {originText(doc.origin.kind)}
+          {doc.styleLabel} ·{" "}
+          <span className="font-semibold text-gray-700 dark:text-gray-200" title="Total SMV of the style: sum of the operation SMVs in the Operations table (F1)">
+            Total SMV <span className="font-mono">{formatNumber(styleSmv, 2)}</span> min/pc
+          </span>{" "}
+          · {doc.lineId} · v{doc.versionNo} ({doc.status}{loaded.archived ? ", archived" : ""}) · rev {doc.revision} · {originText(doc.origin.kind)}
           {loaded.migratedFrom !== null && ` · read from schema v${loaded.migratedFrom}`}
         </p>
       </div>
