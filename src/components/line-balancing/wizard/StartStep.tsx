@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, FilePlus2, Rows3, Sparkles } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
+import Spinner from "../../common/Spinner.tsx";
 import EmptyState from "../../common/EmptyState.tsx";
 import OptimizerProgress from "../suggest/OptimizerProgress.tsx";
 import AlternativeCard from "../suggest/AlternativeCard.tsx";
@@ -162,6 +163,7 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
             <Rows3 size={16} aria-hidden /> <span className="text-left"><b>One operation per workstation</b><br /><span className="text-xs font-normal">In flow order; operators left empty.</span></span>
           </button>
         </div>
+        {saving && <p className="flex items-center gap-2 px-4 pb-3 text-xs font-medium text-[#7367f0]" role="status"><Spinner size="xs" /> Creating the layout…</p>}
         {(!derived.input || nameProblem) && <p className="px-4 pb-3 text-xs text-gray-500 dark:text-gray-400">Complete steps 1–3 to start manually.</p>}
       </section>
 

@@ -44,8 +44,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { route: "savedLayouts", label: "Saved layouts", icon: "layouts" },
   { route: "data", label: "Master data", icon: "data" },
   { route: "settings", label: "Rules & settings", icon: "settings" },
-  { route: "engineCheck", label: "Engine check", icon: "engine" },
+  // Hidden from the UI for now; uncomment together with its route in router.tsx.
+  // { route: "engineCheck", label: "Engine check", icon: "engine" },
 ];
+
+/** Routes kept in ROUTES but not mounted in the router (hidden from the UI). */
+export const HIDDEN_ROUTE_KEYS: ReadonlySet<string> = new Set(["engineCheck"]);
 
 /** Path of a layout-specific screen, with the id safely encoded. */
 export function layoutPath(id: string, view: LayoutView): string {
@@ -78,7 +82,7 @@ export function matchRoute(pattern: string, pathname: string): Record<string, st
 
 /** The route a pathname belongs to (static paths win over `:param` paths), or null. */
 export function findRoute(pathname: string): { route: RouteInfo; params: Record<string, string> } | null {
-  const all = Object.values(ROUTES) as RouteInfo[];
+  const all = (Object.values(ROUTES) as RouteInfo[]).filter((r) => !HIDDEN_ROUTE_KEYS.has(r.key));
   const ordered = [...all.filter((r) => !r.path.includes(":")), ...all.filter((r) => r.path.includes(":"))];
   for (const route of ordered) {
     const params = matchRoute(route.path, pathname);

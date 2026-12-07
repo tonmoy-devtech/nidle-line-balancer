@@ -30,7 +30,7 @@ export default function Dashboard() {
   const { state, reload, service } = useLayoutListing();
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const header = <PageHeader title={ROUTES.dashboard.title} description="Layouts saved in this browser (simulated data)." actions={<Link to={ROUTES.newLayout.path} className={ui.buttonPrimary}><FilePlus2 size={14} aria-hidden /> New layout</Link>} />;
-  if (state.kind === "loading") return <>{header}<PageLoading /></>;
+  if (state.kind === "loading") return <>{header}<PageLoading label="Loading dashboard…" /></>;
   if (state.kind === "error") {
     return (
       <>

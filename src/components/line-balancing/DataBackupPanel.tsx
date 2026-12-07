@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, HardDrive, RefreshCw, Upload } from "lucide-react";
 import { browserLayoutService } from "../../services/line-balancing/layoutDocument.service.ts";
+import Spinner from "../common/Spinner.tsx";
 import type { StorageHealth } from "../../services/line-balancing/storage/layoutRepository.ts";
 import type { ImportPreview } from "../../services/line-balancing/storage/backup.ts";
 
@@ -97,7 +98,7 @@ export default function DataBackupPanel() {
         </h2>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} onClick={() => void refresh()} disabled={busy}>
-            <RefreshCw size={14} aria-hidden /> Refresh
+            {busy ? <Spinner size="xs" /> : <RefreshCw size={14} aria-hidden />} Refresh
           </button>
           <button type="button" className={button} onClick={() => void onExport()} disabled={busy || !health?.available}>
             <Download size={14} aria-hidden /> Export backup
@@ -215,7 +216,7 @@ export default function DataBackupPanel() {
               <div className="flex gap-2">
                 <button type="button" className={button} onClick={() => setPreview(null)} disabled={busy}>Cancel</button>
                 <button type="button" className={primary} onClick={() => void onCommit()} disabled={busy || importable === 0}>
-                  Import {importable} version{importable === 1 ? "" : "s"}
+                  {busy && <Spinner size="xs" />} Import {importable} version{importable === 1 ? "" : "s"}
                 </button>
               </div>
             </div>

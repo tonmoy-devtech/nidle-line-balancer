@@ -79,7 +79,7 @@ export default function SavedLayouts() {
   const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "updatedAt" ? "desc" : "asc" }));
 
   const header = <PageHeader title={ROUTES.savedLayouts.title} description="Every layout version saved in this browser, with the engine's KPIs. Drafts open for editing; approved versions open read-only." actions={<Link to={ROUTES.newLayout.path} className={ui.buttonPrimary}><FilePlus2 size={14} aria-hidden /> New layout</Link>} />;
-  if (state.kind === "loading") return <>{header}<PageLoading /></>;
+  if (state.kind === "loading") return <>{header}<PageLoading label="Loading saved layouts…" /></>;
   if (state.kind === "error") {
     return (
       <>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { BarChart3, ClipboardCheck, LayoutGrid, Loader2, Pencil, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
+import { BarChart3, ClipboardCheck, LayoutGrid, Pencil, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
+import Spinner from "../../common/Spinner.tsx";
 import * as ui from "../../common/uiClasses.ts";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { layoutPath } from "../../../utils/app/navigation.ts";
@@ -78,7 +79,7 @@ export default function BoardHeader({ view = "board" }: { view?: "board" | "sugg
               <Redo2 size={14} aria-hidden /> <span className="hidden md:inline">Redo</span>
             </button>
             <button type="button" className={ui.buttonPrimary} onClick={() => void ed.save()} disabled={!ed.dirty || ed.saveStatus.kind === "saving"} title="Save (Ctrl+S)">
-              {ed.saveStatus.kind === "saving" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Save size={14} aria-hidden />}
+              {ed.saveStatus.kind === "saving" ? <Spinner size="xs" /> : <Save size={14} aria-hidden />}
               Save{ed.dirty ? " •" : ""}
             </button>
           </>

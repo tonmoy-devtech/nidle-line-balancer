@@ -7,13 +7,12 @@ const FIELD_CLASS = "w-full rounded-md border border-gray-300 bg-white px-3 py-1
  * exactly as typed. `multiline`: Enter adds a line; Ctrl / Cmd + Enter or
  * leaving the field applies.
  */
-export default function TextField({ id, label, value, onCommit, readOnly, listId, help, multiline = false }: {
+export default function TextField({ id, label, value, onCommit, readOnly, help, multiline = false }: {
   id: string;
   label: string;
   value: string;
   onCommit: (value: string) => void;
   readOnly: boolean;
-  listId?: string;
   help?: string;
   multiline?: boolean;
 }) {
@@ -56,7 +55,6 @@ export default function TextField({ id, label, value, onCommit, readOnly, listId
       ) : (
         <input
           id={id}
-          list={listId}
           value={text}
           onChange={(e) => {
             setText(e.target.value);

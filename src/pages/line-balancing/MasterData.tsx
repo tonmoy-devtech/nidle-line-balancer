@@ -176,7 +176,7 @@ export default function MasterData() {
 
   const header = <PageHeader title={ROUTES.data.title} description="Read-only. Simulated example data (not NIDLE production data); layouts store their own copy when created." />;
   if (error) return <>{header}<p className={ui.notice.error} role="alert">Master data could not be loaded: {error}</p></>;
-  if (!m) return <>{header}<PageLoading /></>;
+  if (!m) return <>{header}<PageLoading label="Loading master data…" /></>;
   return (
     <>
       {header}

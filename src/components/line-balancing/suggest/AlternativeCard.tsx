@@ -1,5 +1,6 @@
 import { AlertTriangle, ExternalLink, Info } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
+import Spinner from "../../common/Spinner.tsx";
 import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import OptimalityNote, { OptimalityBadge } from "./OptimalityNote.tsx";
 import { formatKpi, formatShare, KPI_DEFINITIONS, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
@@ -77,7 +78,7 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
       {alt.status === "ok" && (
         <footer className="border-t border-gray-200 px-4 py-3 dark:border-gray-700">
           <button type="button" className={`${ui.buttonPrimary} w-full`} onClick={onOpen} disabled={!canOpen || busy} title={openDisabledReason ?? undefined}>
-            <ExternalLink size={14} aria-hidden /> {actionLabel}
+            {busy ? <Spinner size="xs" /> : <ExternalLink size={14} aria-hidden />} {actionLabel}
           </button>
           {openDisabledReason && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{openDisabledReason}</p>}
         </footer>

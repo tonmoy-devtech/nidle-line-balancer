@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, XCircle } from "lucide-react";
 import * as ui from "../../components/common/uiClasses.ts";
+import Spinner from "../../components/common/Spinner.tsx";
 import BoardHeader from "../../components/line-balancing/board/BoardHeader.tsx";
 import KpiStrip from "../../components/line-balancing/board/KpiStrip.tsx";
 import ConstraintPanel from "../../components/line-balancing/board/ConstraintPanel.tsx";
@@ -136,7 +137,7 @@ function ApprovalForm() {
           <p className="text-sm">&quot;{doc.name}&quot; v{doc.versionNo} will be approved by <b>{by}</b>{note ? <> with the note &quot;{note}&quot;</> : null}. The approved version becomes read-only and can never be changed; later changes need a new draft.</p>
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" className={ui.buttonSecondary} onClick={() => setConfirming(false)} disabled={busy}>Cancel</button>
-            <button type="button" className={ui.buttonPrimary} onClick={() => void approve()} disabled={busy}>{busy ? "Approving…" : "Approve"}</button>
+            <button type="button" className={ui.buttonPrimary} onClick={() => void approve()} disabled={busy}>{busy ? <><Spinner size="xs" /> Approving…</> : "Approve"}</button>
           </div>
         </Dialog>
       )}

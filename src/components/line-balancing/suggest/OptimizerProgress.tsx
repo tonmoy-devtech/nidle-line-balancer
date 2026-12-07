@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Ban, Loader2, XCircle } from "lucide-react";
+import { Ban, XCircle } from "lucide-react";
+import Spinner from "../../common/Spinner.tsx";
 import * as ui from "../../common/uiClasses.ts";
 import { formatElapsed } from "../../../utils/line-balancing/kpiFormat.ts";
 import type { OptimizerState } from "../../../services/line-balancing/optimizerClient.ts";
@@ -24,7 +25,7 @@ export default function OptimizerProgress({ state, onCancel, onRetry }: { state:
       <div className={`${ui.card} p-4`} role="status" aria-live="polite" aria-label="AI Suggest progress">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Loader2 size={16} className="animate-spin text-[#7367f0]" aria-hidden />
+            <Spinner size="sm" className="text-[#7367f0]" />
             {state.completed < state.total ? `Objective ${state.completed + 1} of ${state.total}` : "Comparing the alternatives"}
             <span className="font-normal text-gray-500 dark:text-gray-400">· {formatElapsed(now - started)}</span>
           </div>

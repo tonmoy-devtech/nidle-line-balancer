@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import * as ui from "../common/uiClasses.ts";
+import Spinner from "../common/Spinner.tsx";
 import Dialog from "./board/Dialog.tsx";
 import type { LayoutSummary } from "../../types/pre-production/lineBalancingUi.types.ts";
 
@@ -35,7 +36,7 @@ export default function DeleteLayoutDialog({ target, onCancel, onDelete }: { tar
       <div className="flex gap-2">
         <button type="button" className={ui.buttonSecondary} onClick={onCancel}>Cancel</button>
         <button type="button" className={`${ui.buttonPrimary} bg-rose-600 hover:bg-rose-700`} disabled={busy} onClick={() => void remove()}>
-          <Trash2 size={14} aria-hidden /> Delete draft
+          {busy ? <><Spinner size="xs" /> Deleting…</> : <><Trash2 size={14} aria-hidden /> Delete draft</>}
         </button>
       </div>
     </Dialog>

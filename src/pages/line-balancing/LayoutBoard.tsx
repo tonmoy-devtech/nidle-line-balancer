@@ -1,7 +1,8 @@
 // Workstation board (Phase 4d-1 / 4d-2). Every value shown comes from the
 // audited engine through the shared editor context; every change is a pure
 // Phase 4b edit (or atomic batch) dispatched to the undoable reducer.
-import { Keyboard } from "lucide-react";
+// Keyboard help is hidden from the UI for now; uncomment this import, KeyboardHelp and its use below to restore it.
+// import { Keyboard } from "lucide-react";
 import BoardHeader from "../../components/line-balancing/board/BoardHeader.tsx";
 import KpiStrip from "../../components/line-balancing/board/KpiStrip.tsx";
 import EditorNotices from "../../components/line-balancing/board/EditorNotices.tsx";
@@ -23,25 +24,24 @@ import OperatorPicker from "../../components/line-balancing/drawers/OperatorPick
 import MergeDrawer from "../../components/line-balancing/drawers/MergeDrawer.tsx";
 import GroupDrawer from "../../components/line-balancing/drawers/GroupDrawer.tsx";
 import SplitAvDrawer from "../../components/line-balancing/drawers/SplitAvDrawer.tsx";
-import { LINE_BALANCING_DATASET } from "../../static-data/line-balancing/index.ts";
 
 function Announcer() {
   const { announcement } = useBoard();
   return <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>;
 }
 
-function KeyboardHelp() {
-  return (
-    <details className="text-xs text-gray-600 dark:text-gray-300">
-      <summary className="inline-flex cursor-pointer items-center gap-1"><Keyboard size={14} aria-hidden /> Keyboard</summary>
-      <ul className="mt-1 list-disc space-y-0.5 pl-5">
-        <li>Focus an operation, press <kbd>Space</kbd> to pick it up; <kbd>←</kbd>/<kbd>→</kbd> choose a workstation; <kbd>Enter</kbd> drops (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> adds it as a split); <kbd>Esc</kbd> cancels.</li>
-        <li>Every operation and OB row also has a menu (⋯) with Move / Split / Unassign.</li>
-        <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save (not while typing in a field).</li>
-      </ul>
-    </details>
-  );
-}
+// function KeyboardHelp() {
+//   return (
+//     <details className="text-xs text-gray-600 dark:text-gray-300">
+//       <summary className="inline-flex cursor-pointer items-center gap-1"><Keyboard size={14} aria-hidden /> Keyboard</summary>
+//       <ul className="mt-1 list-disc space-y-0.5 pl-5">
+//         <li>Focus an operation, press <kbd>Space</kbd> to pick it up; <kbd>←</kbd>/<kbd>→</kbd> choose a workstation; <kbd>Enter</kbd> drops (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> adds it as a split); <kbd>Esc</kbd> cancels.</li>
+//         <li>Every operation and OB row also has a menu (⋯) with Move / Split / Unassign.</li>
+//         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save (not while typing in a field).</li>
+//       </ul>
+//     </details>
+//   );
+// }
 
 function Drawers() {
   const { drawer } = useBoard();
@@ -66,9 +66,8 @@ function Board() {
       <BoardHeader />
       <EditorNotices />
       <KpiStrip />
-      {ed.editable && <KeyboardHelp />}
+      {/* {ed.editable && <KeyboardHelp />} — hidden; shortcuts still work */}
       <WorkstationToolbar />
-      <datalist id="machine-types-toolbar">{LINE_BALANCING_DATASET.machineTypes.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}</datalist>
       <BulkBar />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0"><WorkstationGrid /></div>

@@ -4,6 +4,7 @@ import { Link2, ListOrdered, Plus, SlidersHorizontal } from "lucide-react";
 import { useBoard } from "./BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { addWorkstationsEdit, ADD_WS_MAX, ADD_WS_MIN } from "../../../utils/line-balancing/board/workstationActions.ts";
+import MachineTypeSelect from "./MachineTypeSelect.tsx";
 import * as ui from "../../common/uiClasses.ts";
 
 export default function WorkstationToolbar() {
@@ -28,7 +29,7 @@ export default function WorkstationToolbar() {
           </div>
           <div>
             <label htmlFor="add-ws-mc" className={ui.label}>Machine (optional)</label>
-            <input id="add-ws-mc" list="machine-types-toolbar" className={`${ui.input} w-28`} value={mc} onChange={(e) => setMc(e.target.value)} />
+            <MachineTypeSelect id="add-ws-mc" className="w-44" value={mc} onChange={setMc} />
           </div>
           <button type="button" className={ui.buttonPrimary} onClick={add}><Plus size={14} aria-hidden /> Add</button>
           {error && <p id="add-ws-error" className={`${ui.fieldError} w-full`} role="alert">{error}</p>}

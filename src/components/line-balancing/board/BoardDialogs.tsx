@@ -7,6 +7,7 @@ import { copyOfVersion } from "../../../utils/line-balancing/layoutDocumentFacto
 import { randomId } from "../../../services/line-balancing/layoutDocument.service.ts";
 import { layoutPath } from "../../../utils/app/navigation.ts";
 import * as ui from "../../common/uiClasses.ts";
+import Spinner from "../../common/Spinner.tsx";
 
 /** D4: an OB-table drop of a split operation asks which workstation it leaves. */
 export function ChooseSourceDialog() {
@@ -58,7 +59,7 @@ export function ConflictDialog() {
     <Dialog title="This draft was saved elsewhere" onClose={ed.clearSaveStatus}>
       <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">{ed.saveStatus.message}</p>
       <div className="flex flex-col gap-2">
-        <button type="button" className={ui.buttonPrimary} onClick={() => void saveAsNew()} disabled={busy}>Save my version as a new layout</button>
+        <button type="button" className={ui.buttonPrimary} onClick={() => void saveAsNew()} disabled={busy}>{busy && <Spinner size="xs" />} Save my version as a new layout</button>
         <button type="button" className={ui.buttonSecondary} onClick={loadStored} disabled={!stored || busy}>Load the saved version (discards my edits)</button>
         <button type="button" className={ui.buttonSecondary} onClick={ed.clearSaveStatus} disabled={busy}>Cancel (keep editing)</button>
       </div>

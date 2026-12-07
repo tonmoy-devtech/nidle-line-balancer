@@ -3,7 +3,7 @@
 // 4d-5). Unsaved edits are protected by a leave guard.
 import { useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useBlocker, useParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import PageLoading from "../../components/common/PageLoading.tsx";
 import PageHeader from "../../components/common/PageHeader.tsx";
 import * as ui from "../../components/common/uiClasses.ts";
 import { LayoutEditorProvider, useLayoutEditor } from "../../contexts/LayoutEditorContext.tsx";
@@ -46,7 +46,7 @@ export default function LayoutEditorRoute() {
   }, [id, service]);
 
   if (!state || state.id !== id) {
-    return <p className="flex items-center gap-2 py-16 text-sm text-gray-500" role="status"><Loader2 size={16} className="animate-spin" aria-hidden /> Loading layout…</p>;
+    return <PageLoading label="Loading layout…" />;
   }
   if (!state.result.ok) {
     return (

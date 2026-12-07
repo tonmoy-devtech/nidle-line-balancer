@@ -4,7 +4,7 @@ import { Info } from "lucide-react";
 import PageHeader from "../../components/common/PageHeader.tsx";
 import DataBackupPanel from "../../components/line-balancing/DataBackupPanel.tsx";
 import ProvisionalBadge from "../../components/common/ProvisionalBadge.tsx";
-import { describeDefaultRules, FIXED_PROVISIONAL_ASSUMPTIONS } from "../../utils/app/provisionalRuleCatalog.ts";
+import { describeDefaultRules } from "../../utils/app/provisionalRuleCatalog.ts";
 import { ROUTES } from "../../utils/app/navigation.ts";
 
 export default function RulesSettings() {
@@ -49,21 +49,6 @@ export default function RulesSettings() {
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section className="overflow-hidden rounded-lg bg-white shadow-sm dark:bg-[#1a2232]">
-        <h2 className="border-b border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-700">Built-in provisional assumptions</h2>
-        <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-          {FIXED_PROVISIONAL_ASSUMPTIONS.map((a) => (
-            <li key={a.name} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 text-sm">
-              <div className="min-w-[14rem] font-medium text-gray-900 dark:text-gray-100">
-                {a.name} <ProvisionalBadge />
-              </div>
-              <div className="flex-1 text-gray-600 dark:text-gray-300">{a.meaning}</div>
-              <div className="whitespace-nowrap text-gray-500 dark:text-gray-400">{a.source}</div>
-            </li>
-          ))}
-        </ul>
       </section>
 
       <DataBackupPanel />

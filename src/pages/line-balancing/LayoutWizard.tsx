@@ -3,7 +3,8 @@
 // engine functions (deriveWizard). Nothing is saved until step 4.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import PageLoading from "../../components/common/PageLoading.tsx";
 import PageHeader from "../../components/common/PageHeader.tsx";
 import * as ui from "../../components/common/uiClasses.ts";
 import WizardStepper from "../../components/line-balancing/wizard/WizardStepper.tsx";
@@ -91,11 +92,7 @@ export default function LayoutWizard() {
 
   if (loadError) return <p className={ui.notice.error} role="alert">Master data could not be loaded: {loadError}</p>;
   if (!master || !derived) {
-    return (
-      <p className="flex items-center gap-2 py-16 text-sm text-gray-500" role="status">
-        <Loader2 size={16} className="animate-spin" aria-hidden /> Loading master data…
-      </p>
-    );
+    return <PageLoading label="Loading master data…" hint="Styles, operators, machines and lines." />;
   }
 
   const style = master.dataset.styles.find((s) => s.id === state.styleId);

@@ -9,7 +9,7 @@ import TextField from "../board/TextField.tsx";
 import { useBoard } from "../board/BoardInteraction.tsx";
 import { useRequestRemoval } from "../board/RemoveWorkstationDialog.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
-import { LINE_BALANCING_DATASET } from "../../../static-data/line-balancing/index.ts";
+import MachineTypeSelect from "../board/MachineTypeSelect.tsx";
 import { parseNumberText } from "../../../utils/line-balancing/fieldParsing.ts";
 import { sectionManualSmv } from "../../../utils/line-balancing/layoutEdits.ts";
 import { machineTypeLocked } from "../../../utils/line-balancing/board/placementRules.ts";
@@ -42,6 +42,7 @@ export default function WorkstationDrawer({ wsId, focus }: { wsId: string; focus
   const readOnly = !ed.editable;
   const perform = board.perform;
   const label = `WS${ws.no}`;
+  const mcLocked = machineTypeLocked(ws, ed.doc.context.helperMachineTypes);
   const minuteNotes = warnings.filter((w) => MINUTE_CODES.has(w.code));
   const check = metrics?.minuteCheck;
 
@@ -92,8 +93,15 @@ export default function WorkstationDrawer({ wsId, focus }: { wsId: string; focus
   return (
     <Drawer title={`Workstation ${ws.no}`} subtitle={readOnly ? "Read-only" : "Changes apply on Enter or when leaving a field; each is one undo step."} onClose={board.closeDrawer} initialFocusId={focus ? `msmv-${focus}-${ws.id}` : undefined}>
       <section className="grid gap-3 sm:grid-cols-2">
-        <TextField id={`mc-${ws.id}`} label="Machine type" value={ws.mcType} listId="machine-types" readOnly={readOnly || machineTypeLocked(ws, ed.doc.context.helperMachineTypes)} help={machineTypeLocked(ws, ed.doc.context.helperMachineTypes) ? "Locked while the workstation holds operations (helper machines excepted). Remove its operations to change it." : "Pick a master type or type a code; kept as typed. Set from the first assigned operation when empty."} onCommit={(v) => perform({ kind: "setMachineType", wsId: ws.id, mcType: v }, `${label} machine set to ${v || "none"}`)} />
-        <datalist id="machine-types">{LINE_BALANCING_DATASET.machineTypes.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}</datalist>
+        {readOnly || mcLocked ? (
+          <TextField id={`mc-${ws.id}`} label="Machine type" value={ws.mcType} readOnly help={mcLocked && !readOnly ? "Locked while the workstation holds operations (helper machines excepted). Remove its operations to change it." : undefined} onCommit={() => {}} />
+        ) : (
+          <div>
+            <label htmlFor={`mc-${ws.id}`} className="mb-1 block text-xs font-semibold text-gray-600 dark:text-gray-300">Machine type</label>
+            <MachineTypeSelect id={`mc-${ws.id}`} className="w-full" value={ws.mcType} onChange={(v) => v !== ws.mcType && perform({ kind: "setMachineType", wsId: ws.id, mcType: v }, `${label} machine set to ${v || "none"}`)} />
+            <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">Pick a master type. Set from the first assigned operation when empty.</p>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <p className="mb-1 text-xs font-semibold text-gray-600 dark:text-gray-300">Operator</p>
           <p className="flex flex-wrap items-center gap-2 text-sm">
