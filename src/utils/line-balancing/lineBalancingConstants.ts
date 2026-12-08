@@ -21,6 +21,9 @@ export const STANDARD_PERFORMANCE = 1;
 /** Approved rule Q4 — default Expected NPT %. */
 export const DEFAULT_EXPECTED_NPT_PCT = 0;
 
+/** Highest Expected NPT % a user may enter (settings input rule; values above it are rejected). */
+export const MAX_EXPECTED_NPT_PCT = 10;
+
 /** Tolerance for floating-point comparisons (never used to round results). */
 export const EPSILON = 1e-9;
 

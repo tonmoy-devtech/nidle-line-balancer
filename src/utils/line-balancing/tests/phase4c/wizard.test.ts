@@ -66,7 +66,8 @@ describe("Phase 4c — W wizard state", () => {
       ["targetEfficiencyPct", "0", /more than 0/],
       ["targetEfficiencyPct", "100.5", /at most 100/],
       ["balanceTolerancePct", "-1", /at least 0/],
-      ["expectedNptPct", "100", /below 100/],
+      ["expectedNptPct", "100", /between 0 and 10 %/],
+      ["expectedNptPct", "10.01", /between 0 and 10 %/],
     ];
     for (const [field, text, pattern] of cases) {
       const s = apply(ready(), { type: "setSetting", field: field as never, text });
