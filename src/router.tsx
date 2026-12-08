@@ -49,4 +49,4 @@ export const router = createBrowserRouter([
       { path: "*", element: <NotFound /> },
     ],
   },
-]);
+], { basename: import.meta.env.BASE_URL }); // Vite `base` (VITE_APP_BASE_URL), e.g. "/nidleLineBalancer/"

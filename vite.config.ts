@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 
 /**
@@ -25,21 +25,26 @@ function vendorChunk(id: string): string | undefined {
 
 // Same plugin setup as nidleweb-react. Port 5174 so it can run next to
 // nidleweb-react's dev server (5173).
-export default defineConfig({
-  plugins: [react()],
-  base: "/",
-  server: {
-    host: true,
-    port: 5174,
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: vendorChunk,
+// `base` comes from VITE_APP_BASE_URL (e.g. "/nidleLineBalancer/" when the app
+// is deployed under that sub-path), as in nidleweb-react; "/" when unset.
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  return {
+    plugins: [react()],
+    base: env.VITE_APP_BASE_URL || "/",
+    server: {
+      host: true,
+      port: 5174,
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: vendorChunk,
+        },
       },
     },
-  },
-  worker: {
-    format: "es",
-  },
+    worker: {
+      format: "es" as const,
+    },
+  };
 });
