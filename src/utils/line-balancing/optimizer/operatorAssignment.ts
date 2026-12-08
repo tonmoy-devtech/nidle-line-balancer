@@ -108,12 +108,26 @@ export function canStaff(ctx: AssignmentContext, plan: StationPlan, unit: readon
 
 interface Edge { operatorId: string; cycle: number; margin: number }
 
-function edgesFor(ctx: AssignmentContext, plan: StationPlan): Edge[][] {
-  return plan.units.map((unit) =>
-    ctx.operators
+/**
+ * Qualified operators of each unit with their predicted cycle and skill margin.
+ * Edges depend only on the unit's stations, so a caller that scores many
+ * groupings of the SAME stations may pass a cache (key = station indices);
+ * a cache must never be shared between plans whose stations differ.
+ */
+export type UnitEdgeCache = Map<string, Edge[]>;
+
+function edgesFor(ctx: AssignmentContext, plan: StationPlan, cache?: UnitEdgeCache): Edge[][] {
+  return plan.units.map((unit) => {
+    const key = unit.join(",");
+    const hit = cache?.get(key);
+    if (hit) return hit;
+    const edges = ctx.operators
       .filter((op) => rejectReason(ctx, plan, unit, op) === null)
       .map((op) => ({ operatorId: op.id, cycle: predictedUnitCycle(ctx, plan, unit, op.id), margin: skillMargin(ctx, plan, unit, op.id) }))
-      .sort((a, b) => a.cycle - b.cycle || a.operatorId.localeCompare(b.operatorId)));
+      .sort((a, b) => a.cycle - b.cycle || a.operatorId.localeCompare(b.operatorId));
+    cache?.set(key, edges);
+    return edges;
+  });
 }
 
 /** Kuhn's algorithm. Returns operator id per unit, or null when no perfect matching exists. */
@@ -151,11 +165,25 @@ function summarize(edges: Edge[][], assignment: string[]): AssignmentResult {
   return { assignment, maxCycle, minMargin };
 }
 
+export interface BottleneckOptions {
+  /** See UnitEdgeCache. */
+  cache?: UnitEdgeCache;
+  /**
+   * Pruning for searches: return null when the result cannot be below this
+   * value (some unit's FASTEST qualified operator is already at or above it).
+   */
+  below?: number;
+}
+
 /** Exact: minimise the largest predicted unit cycle. */
-export function bottleneckAssignment(ctx: AssignmentContext, plan: StationPlan): AssignmentResult | null {
-  const edges = edgesFor(ctx, plan);
+export function bottleneckAssignment(ctx: AssignmentContext, plan: StationPlan, options: BottleneckOptions = {}): AssignmentResult | null {
+  const edges = edgesFor(ctx, plan, options.cache);
   if (edges.some((e) => e.length === 0)) return null;
-  const thresholds = [...new Set(edges.flat().map((e) => e.cycle))].sort((a, b) => a - b);
+  // Lower bound: every unit needs at least its fastest qualified operator, so
+  // no threshold below it can have a perfect matching (result unchanged).
+  const lowerBound = Math.max(...edges.map((e) => (e[0] as Edge).cycle));
+  if (options.below !== undefined && lowerBound >= options.below) return null;
+  const thresholds = [...new Set(edges.flat().map((e) => e.cycle))].filter((t) => t >= lowerBound).sort((a, b) => a - b);
   const match = (t: number) => perfectMatching(edges.map((list) => list.filter((e) => e.cycle <= t).map((e) => e.operatorId)));
   let lo = 0;
   let hi = thresholds.length - 1;
