@@ -1,5 +1,5 @@
 // KPI & workload analytics for an open layout (Phase 4e): workload control
-// chart, unit load chart, skill heat-map and a settings what-if. Shares the
+// chart, operator load chart (with operator names) and a settings what-if. Shares the
 // editor state with the board (unsaved edits included). Every number is an
 // engine value; bar widths are display scaling from utils/analytics.ts.
 import { useMemo, useState } from "react";
@@ -7,32 +7,37 @@ import { FlaskConical } from "lucide-react";
 import * as ui from "../../components/common/uiClasses.ts";
 import BoardHeader from "../../components/line-balancing/board/BoardHeader.tsx";
 import { useLayoutEditor } from "../../contexts/LayoutEditorContext.tsx";
-import { operationWorkloadChart, settingsWhatIf, skillBand, skillMatrix, unitLoadChart, type BarChartModel } from "../../utils/line-balancing/analytics.ts";
+import { operationWorkloadChart, settingsWhatIf, unitLoadChart, type BarChartModel } from "../../utils/line-balancing/analytics.ts";
 import { checkSettingField, type SettingField } from "../../utils/line-balancing/fieldParsing.ts";
 import { formatKpi, formatNumber, KPI_DEFINITIONS } from "../../utils/line-balancing/kpiFormat.ts";
 import type { LayoutSettings } from "../../types/pre-production/lineBalancing.types.ts";
 
 const STATUS_COLOR = { over: "bg-rose-500", under: "bg-amber-400", within: "bg-emerald-500" } as const;
 const STATUS_TEXT = { over: "over UCL", under: "under LCL", within: "within" } as const;
-const SKILL_TONE = {
-  none: "text-gray-400",
-  low: "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200",
-  below: "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200",
-  ok: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200",
-} as const;
 const LINE_STYLE = { cl: "border-[#7367f0]", ucl: "border-rose-500 border-dashed", lcl: "border-amber-500 border-dashed" } as const;
 
-function BarChart({ title, unit, model }: { title: string; unit: string; model: BarChartModel }) {
+function BarChart({ title, unit, model, labelHeading, operatorColumn = false }: { title: string; unit: string; model: BarChartModel; labelHeading?: string; operatorColumn?: boolean }) {
+  const cols = operatorColumn
+    ? "grid-cols-[minmax(0,5rem)_minmax(0,7rem)_minmax(0,1fr)_4.5rem] sm:grid-cols-[minmax(0,8rem)_minmax(0,12rem)_minmax(0,1fr)_7rem]"
+    : "grid-cols-[minmax(0,9rem)_minmax(0,1fr)_4.5rem] sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_7rem]";
   return (
     <section className={`${ui.card} p-4`} aria-label={title}>
       <h2 className="text-sm font-semibold">{title}</h2>
       <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">
         {unit}. {model.lines.map((l) => `${l.key.toUpperCase()} ${formatNumber(l.value, 3)}`).join(" · ")}. Bar colour and text: over UCL / within / under LCL.
       </p>
+      {operatorColumn && (
+        <div className={`mb-1 grid ${cols} gap-2 border-b border-gray-100 pb-1 text-[11px] font-semibold text-gray-500 dark:border-gray-800 dark:text-gray-400`} aria-hidden>
+          <span>{labelHeading ?? "Item"}</span><span>Operator</span><span>Load</span><span className="text-right">min/pc</span>
+        </div>
+      )}
       <ul className="space-y-1">
         {model.bars.map((b) => (
-          <li key={b.key} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_4.5rem] items-center gap-2 text-xs sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_7rem]">
+          <li key={b.key} className={`grid ${cols} items-center gap-2 text-xs`}>
             <span className="truncate" title={b.label}>{b.label}</span>
+            {operatorColumn && (
+              <span className={`truncate ${b.operator ? "" : "italic text-gray-400"}`} title={b.operator ?? "No operator assigned"}>{b.operator ?? "Unassigned"}</span>
+            )}
             <span className="relative h-4 rounded bg-gray-100 dark:bg-gray-800">
               <span className={`absolute inset-y-0 left-0 rounded ${b.status ? STATUS_COLOR[b.status] : "bg-gray-400"}`} style={{ width: `${b.pct}%` }} />
               {model.lines.map((l) => <span key={l.key} aria-hidden className={`absolute inset-y-[-2px] border-l-2 ${LINE_STYLE[l.key]}`} style={{ left: `${l.pct}%` }} />)}
@@ -41,44 +46,6 @@ function BarChart({ title, unit, model }: { title: string; unit: string; model: 
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-function SkillHeatMap() {
-  const { doc } = useLayoutEditor();
-  const m = useMemo(() => skillMatrix(doc), [doc]);
-  if (m.operators.length === 0) return <section className={`${ui.card} p-4 text-sm`}>No operators assigned yet.</section>;
-  return (
-    <section className={`${ui.card} p-4`} aria-label="Skill heat-map">
-      <h2 className="text-sm font-semibold">Skill heat-map</h2>
-      <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">Machine-skill performance from this layout&apos;s stored data. Outlined cells are the machines the operator works on here; below {m.minSkill} is flagged.</p>
-      <div className="overflow-x-auto">
-        <table className="text-xs">
-          <thead>
-            <tr><th scope="col" className="px-2 py-1 text-left">Operator (WS)</th>{m.machines.map((mc) => <th key={mc} scope="col" className="px-2 py-1 font-mono">{mc}</th>)}</tr>
-          </thead>
-          <tbody>
-            {m.operators.map((o) => (
-              <tr key={o.id}>
-                <th scope="row" className="whitespace-nowrap px-2 py-1 text-left font-normal">{o.name} <span className="text-gray-500">({o.wsNos.map((n) => `WS${n}`).join(", ")})</span></th>
-                {m.machines.map((mc) => {
-                  const v = m.cells[`${o.id}|${mc}`];
-                  const used = m.uses[o.id]?.includes(mc);
-                  const band = skillBand(v, m.minSkill);
-                  const low = band === "low";
-                  const tone = SKILL_TONE[band];
-                  return (
-                    <td key={mc} className={`px-2 py-1 text-center font-mono ${tone} ${used ? "outline outline-2 -outline-offset-2 outline-[#7367f0]" : ""}`}>
-                      {v === undefined ? "—" : formatNumber(v, 2)}{low ? " !" : ""}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </section>
   );
 }
@@ -165,16 +132,16 @@ function WhatIfPanel() {
 }
 
 export default function LayoutAnalytics() {
-  const { evaluation } = useLayoutEditor();
+  const { doc, evaluation } = useLayoutEditor();
   const workload = useMemo(() => operationWorkloadChart(evaluation), [evaluation]);
-  const loads = useMemo(() => unitLoadChart(evaluation), [evaluation]);
+  const operatorNames = useMemo(() => new Map(doc.context.operators.map((o) => [o.id, o.name])), [doc.context.operators]);
+  const loads = useMemo(() => unitLoadChart(evaluation, operatorNames), [evaluation, operatorNames]);
   return (
     <div className="space-y-4">
       <BoardHeader view="analytics" />
       <WhatIfPanel />
       <BarChart title="Operation workload (control chart)" unit="Workload per operation, min/pc" model={workload} />
-      <BarChart title="Operator load" unit="Load per operator unit, min/pc (merged groups as one)" model={loads} />
-      <SkillHeatMap />
+      <BarChart title="Operator load" unit="Load per operator unit, min/pc (merged groups as one)" model={loads} labelHeading="Workstation" operatorColumn />
     </div>
   );
 }

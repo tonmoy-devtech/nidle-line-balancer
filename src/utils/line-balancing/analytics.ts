@@ -16,6 +16,8 @@ export interface Bar {
   value: number | null;
   predicted: number | null;
   status: ControlStatus | null;
+  /** Operator unit chart only: the operator's display name (null = no operator). */
+  operator?: string | null;
   /** Width of the bar, 0–100 % of the chart scale. */
   pct: number;
 }
@@ -46,12 +48,20 @@ export function operationWorkloadChart(evaluation: LayoutEvaluation): BarChartMo
   );
 }
 
-/** Load per operator unit (standalone WS, or a merged group's F19 load). */
-export function unitLoadChart(evaluation: LayoutEvaluation): BarChartModel {
+/**
+ * Load per operator unit (standalone WS, or a merged group's F19 load), with
+ * the operator's name looked up from the layout's operator snapshot (the id
+ * itself when the snapshot has no name for it).
+ */
+export function unitLoadChart(evaluation: LayoutEvaluation, operatorNames: ReadonlyMap<string, string> = new Map()): BarChartModel {
+  const nameOf = (id: string | null) => {
+    const trimmed = id?.trim() ?? "";
+    return trimmed === "" || trimmed === "null" ? null : operatorNames.get(trimmed) ?? trimmed;
+  };
   return chart(
     evaluation.metrics.units
       .filter((u) => u.active)
-      .map((u) => ({ key: u.id, label: u.wsNos.map((n) => `WS${n}`).join(" + "), value: u.load, predicted: u.predictedLoad, status: u.controlStatus })),
+      .map((u) => ({ key: u.id, label: u.wsNos.map((n) => `WS${n}`).join(" + "), operator: nameOf(u.operator), value: u.load, predicted: u.predictedLoad, status: u.controlStatus })),
     evaluation,
   );
 }
