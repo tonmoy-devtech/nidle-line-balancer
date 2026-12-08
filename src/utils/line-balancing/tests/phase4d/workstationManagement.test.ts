@@ -33,6 +33,13 @@ describe("Phase 4d-3 — typed numbers (E1/E2)", () => {
     assert.equal(checkSettingField("expectedNptPct", "100").ok, false);
     assert.equal(checkSettingField("expectedNptPct", "-0").ok, false);
     assert.deepEqual(checkSettingField("expectedNptPct", "4.25"), { ok: true, value: 4.25 });
+    // Input limit: at most MAX_EXPECTED_NPT_PCT (10 %); 10 itself is allowed.
+    assert.deepEqual(checkSettingField("expectedNptPct", "10"), { ok: true, value: 10 });
+    assert.deepEqual(checkSettingField("expectedNptPct", "0"), { ok: true, value: 0 });
+    const over = checkSettingField("expectedNptPct", "10.5");
+    assert.equal(over.ok, false);
+    assert.match((over as { error: string }).error, /between 0 and 10 %/);
+    assert.equal(checkSettingField("expectedNptPct", "11").ok, false);
     assert.equal(checkSettingField("balanceTolerancePct", "-1").ok, false);
   });
   it("a valid settings patch applies exactly; support-mode switch keeps both values", () => {

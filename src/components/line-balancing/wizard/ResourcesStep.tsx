@@ -4,7 +4,7 @@ import * as ui from "../../common/uiClasses.ts";
 import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import { formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
 import { minimumManpower } from "../../../utils/line-balancing/lineBalancingCalculations.ts";
-import { lineInventory, type MasterData } from "../../../services/line-balancing/masterData.service.ts";
+import type { MasterData } from "../../../services/line-balancing/masterData.service.ts";
 import type { SettingField, WizardAction, WizardDerived, WizardState } from "../../../utils/line-balancing/wizard/wizardState.ts";
 import { describeDefaultRules } from "../../../utils/app/provisionalRuleCatalog.ts";
 
@@ -13,7 +13,7 @@ const FIELDS: { field: SettingField; label: string; unit: string; hint?: string;
   { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr", hint: "Optional. Used by Minimum Manpower; if empty, it targets Maximum Output's predicted output." },
   { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%" },
   { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%" },
-  { field: "expectedNptPct", label: "Expected NPT", unit: "%", hint: "Applied only to predicted output (approved rule Q4)." },
+  { field: "expectedNptPct", label: "Expected NPT", unit: "%", hint: "Applied only to predicted output (approved rule Q4). 0 to 10 %." },
 ];
 
 export default function ResourcesStep({ master, state, derived, dispatch, plannedMpAlert = false }: {
@@ -28,14 +28,6 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
   const style = master.styles.find((s) => s.id === state.styleId);
   const errors = derived.settingsValidation.errors;
   const [filter, setFilter] = useState("");
-
-  const inventory = useMemo(() => (state.lineId ? lineInventory(dataset, state.lineId) : {}), [dataset, state.lineId]);
-  const helperTypes = useMemo(() => new Set(dataset.machineTypes.filter((m) => m.isHelper).map((m) => m.code)), [dataset]);
-  const neededTypes = useMemo(() => {
-    const ob = dataset.styles.find((s) => s.id === state.styleId)?.ob ?? [];
-    return new Set(ob.map((o) => o.mcType).filter((t) => !helperTypes.has(t)));
-  }, [dataset, state.styleId, helperTypes]);
-  const machineTypes = useMemo(() => [...new Set([...Object.keys(inventory), ...neededTypes])].sort(), [inventory, neededTypes]);
 
   const skillsByOperator = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -104,7 +96,7 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
         </ul>
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
+      <div>
         <section className={`${ui.card} min-w-0`} aria-labelledby="attendance-heading">
           <div className={ui.cardHeader}>
             <h2 id="attendance-heading" className="text-sm font-semibold">Attendance ({presentCount} present)</h2>
@@ -148,49 +140,6 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
           </div>
         </section>
 
-        <section className={`${ui.card} min-w-0`} aria-labelledby="machines-heading">
-          <div className={ui.cardHeader}>
-            <h2 id="machines-heading" className="text-sm font-semibold">Machines on this line</h2>
-          </div>
-          <div className={`${ui.tableWrap} max-h-96`}>
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-white dark:bg-[#1a2232]">
-                <tr>{["Type", "Count", "Master"].map((h) => <th key={h} className={ui.th} scope="col">{h}</th>)}</tr>
-              </thead>
-              <tbody>
-                {machineTypes.map((mc) => {
-                  const masterCount = inventory[mc] ?? 0;
-                  const text = state.machineText[mc] ?? String(masterCount);
-                  const err = derived.machineErrors[mc];
-                  return (
-                    <tr key={mc} className="border-t border-gray-100 dark:border-gray-800">
-                      <td className={ui.td}>
-                        <span className="font-mono text-xs">{mc}</span>
-                        {neededTypes.has(mc) && <span className="ml-1 text-[11px] text-gray-500 dark:text-gray-400">needed</span>}
-                        {mc in state.machineText && <span className={`ml-1 ${ui.changedBadge}`}>Changed</span>}
-                      </td>
-                      <td className={ui.td}>
-                        <input
-                          className={`${ui.input} w-20 ${err ? ui.inputError : ""}`}
-                          inputMode="numeric"
-                          value={text}
-                          onChange={(e) => dispatch({ type: "setMachineCount", mcType: mc, text: e.target.value, masterCount })}
-                          aria-label={`${mc} machines`}
-                          aria-invalid={!!err}
-                        />
-                        {err && <p className={ui.fieldError}>{err}</p>}
-                      </td>
-                      <td className={`${ui.td} text-gray-500 dark:text-gray-400`}>{masterCount}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
-            Changes apply to this layout only and are recorded in its history. Master data is not changed.
-          </p>
-        </section>
       </div>
     </div>
   );
