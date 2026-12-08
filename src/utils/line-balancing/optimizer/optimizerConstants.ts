@@ -20,6 +20,18 @@ export const IMPROVEMENT_EPSILON = 1e-9;
 export const MULTI_START_STEPS = 6;
 export const MULTI_START_STEP = 0.03;
 
+/**
+ * Max Output local search: re-pairings tried per merged bottleneck unit (the
+ * lightest staffable pairs; each costs one engine evaluation).
+ */
+export const REMERGE_CANDIDATES = 4;
+
+/**
+ * Max Output regrouping: safety cap on hill-climb rounds (each round must
+ * strictly lower the predicted bottleneck, so it normally stops far earlier).
+ */
+export const REGROUP_MAX_ROUNDS = 50;
+
 /** Min Manpower: evaluation budget of each Max-Output run inside the N = LB, LB+1, … loop. */
 export const MIN_MANPOWER_STEP_EVALUATIONS = 150;
 

@@ -2,7 +2,8 @@
 // Method (documented honestly — no global-optimality claim):
 //   • Station layout: station-oriented RPW construction (heuristic) + binary
 //     search on the target cycle + greedy merging, then deterministic
-//     best-improvement local search (shift / extra split / support / unmerge).
+//     best-improvement local search (shift / extra split / support / unmerge /
+//     re-pair), with regrouping of stations among operators when stuck.
 //   • Operator assignment for a fixed station layout: exact bipartite matching.
 //   • Every candidate is materialised and scored by evaluateLayout (the audited
 //     engine + constraints + minute rule); only feasible candidates are kept.
@@ -26,8 +27,10 @@ import {
   createAssignmentContext,
   maximinAssignment,
   rejectReason,
+  unitLoad,
   type AssignmentContext,
   type AssignmentResult,
+  type UnitEdgeCache,
 } from "./operatorAssignment.ts";
 import { constraintContextFor, materializeLayout } from "./layoutMaterializer.ts";
 import { buildTaskGraph, type TaskGraph, type TaskInfo } from "./taskGraph.ts";
@@ -39,6 +42,8 @@ import {
   MIN_MANPOWER_STEP_EVALUATIONS,
   MULTI_START_STEP,
   MULTI_START_STEPS,
+  REGROUP_MAX_ROUNDS,
+  REMERGE_CANDIDATES,
   SUPPORT_MINUTE_STEP,
   TARGET_TOLERANCE,
 } from "./optimizerConstants.ts";
@@ -60,6 +65,8 @@ export interface OptimizerSession {
   constraintContext: ConstraintContext;
   maxEvaluations: number;
   evaluations: number;
+  /** regroupUnits results by plan (multi-starts often build identical plans). */
+  regroupMemo: Map<string, StationPlan | null>;
 }
 
 export interface Candidate {
@@ -84,6 +91,7 @@ export function createSession(input: OptimizerInput): OptimizerSession | { reaso
     constraintContext: constraintContextFor(input, rules),
     maxEvaluations: input.maxEvaluations ?? DEFAULT_MAX_EVALUATIONS,
     evaluations: 0,
+    regroupMemo: new Map(),
   };
 }
 
@@ -283,35 +291,127 @@ function moveSupport(session: OptimizerSession, p: StationPlan, seq: number, don
 }
 
 /**
- * Re-merge: split the merged unit `unitIndex` back into single stations and
- * merge the lightest OTHER qualifying pair instead (operator count unchanged).
+ * Re-pair: split the merged unit `unitIndex` back into single stations and
+ * merge ONE other pair of units instead (operator count unchanged).
+ *
+ * Candidates are every pair that is mergeable and that at least one present,
+ * qualified operator can run, lightest standard load first; up to `limit` are
+ * returned and the caller keeps the one with the best PREDICTED output (each is
+ * materialised and scored by the engine). There is deliberately no
+ * standard-cycle bound: a pair above the construction cycle can still beat the
+ * predicted bottleneck, e.g. when the bottleneck is a mixed-machine unit (OVL +
+ * BTN) that only one slow operator is qualified for, while two same-machine
+ * stations can be merged under a fast operator.
  */
-function moveRemerge(session: OptimizerSession, p: StationPlan, unitIndex: number, cycle: number): StationPlan | null {
+function moveRemerge(session: OptimizerSession, p: StationPlan, unitIndex: number, limit: number): { plan: StationPlan; merged: number[] }[] {
   const unit = p.units[unitIndex];
-  if (!unit || unit.length < 2) return null;
+  if (!unit || unit.length < 2) return [];
   const freed = new Set(unit);
   const singles = p.units.filter((_, i) => i !== unitIndex);
   const pool = [...singles, ...unit.map((i) => [i])];
   const mergeable = (u: number[]) => u.every((i) => p.stations[i]?.split === null && p.stations[i]?.support === null);
-  let best: { a: number; b: number; load: number } | null = null;
+  const pairs: { a: number; b: number; load: number }[] = [];
   for (let a = 0; a < pool.length; a++) {
     for (let b = a + 1; b < pool.length; b++) {
       const ua = pool[a] as number[];
       const ub = pool[b] as number[];
       if (ua.every((i) => freed.has(i)) && ub.every((i) => freed.has(i))) continue; // would rebuild the same unit
       if (!mergeable(ua) || !mergeable(ub)) continue;
-      const load = [...ua, ...ub].reduce((s, i) => s + (p.stations[i]?.load ?? 0), 0);
-      if (load > cycle + EPSILON || (best && load >= best.load - EPSILON)) continue;
-      const probe: StationPlan = { ...p, units: [[...ua, ...ub]] };
-      if (!canStaffUnit(session, probe, [...ua, ...ub])) continue;
-      best = { a, b, load };
+      pairs.push({ a, b, load: unitLoad(p, [...ua, ...ub]) });
     }
   }
-  if (!best) return null;
+  // Deterministic order: lightest first, then pool position.
+  pairs.sort((x, y) => x.load - y.load || x.a - y.a || x.b - y.b);
+  const out: { plan: StationPlan; merged: number[] }[] = [];
+  for (const { a, b } of pairs) {
+    if (out.length >= limit) break;
+    const merged = [...(pool[a] as number[]), ...(pool[b] as number[])].sort((x, y) => x - y);
+    if (!canStaffUnit(session, { ...p, units: [merged] }, merged)) continue;
+    const next = clonePlan(p);
+    next.units = [...pool.filter((_, i) => i !== a && i !== b).map((u) => [...u]), merged];
+    next.units.sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0));
+    out.push({ plan: next, merged });
+  }
+  return out;
+}
+
+/**
+ * Regroup the stations among the SAME number of operator units (stations,
+ * machines and precedence unchanged; only who works which stations changes).
+ *
+ * Greedy merging pairs stations by standard load only, which can create a unit
+ * that just one slow operator is qualified for (e.g. OVL + BTN) and so caps
+ * the line's predicted output. This hill-climb moves one station to another
+ * unit, or swaps two stations between units, and keeps the change that most
+ * lowers the exact bottleneck assignment's largest PREDICTED unit cycle — the
+ * quantity that limits predicted output. Scoring uses the assignment only (no
+ * engine run); the caller materialises the result and the engine decides.
+ * Split and support stations never join a merged unit (same rule as merging).
+ * Returns null when no regrouping is better.
+ */
+export function regroupUnits(session: OptimizerSession, p: StationPlan): StationPlan | null {
+  const key = JSON.stringify([p.stations, p.units]);
+  if (session.regroupMemo.has(key)) {
+    const hit = session.regroupMemo.get(key) ?? null;
+    return hit ? clonePlan(hit) : null;
+  }
+  const result = searchRegroup(session, p);
+  session.regroupMemo.set(key, result);
+  return result ? clonePlan(result) : null;
+}
+
+function searchRegroup(session: OptimizerSession, p: StationPlan): StationPlan | null {
+  const cache: UnitEdgeCache = new Map();
+  const movable = (i: number) => p.stations[i]?.split === null && p.stations[i]?.support === null;
+  const score = (units: number[][], below?: number): number | null =>
+    bottleneckAssignment(session.ctx, { ...p, units }, { cache, below })?.maxCycle ?? null;
+  let units = p.units.map((u) => [...u].sort((a, b) => a - b));
+  const start = score(units);
+  if (start === null) return null;
+  let current: number = start;
+  let improved = false;
+  for (let round = 0; round < REGROUP_MAX_ROUNDS; round++) {
+    let best = null as { units: number[][]; cycle: number } | null;
+    const consider = (next: number[][]) => {
+      const bar = (best?.cycle ?? current) - IMPROVEMENT_EPSILON;
+      const cycle = score(next, bar);
+      if (cycle !== null && cycle < bar) best = { units: next, cycle };
+    };
+    const withUnits = (changes: Map<number, number[]>) =>
+      units.map((u, k) => changes.get(k) ?? u).map((u) => [...u].sort((a, b) => a - b)).sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
+    for (let a = 0; a < units.length; a++) {
+      const ua = units[a] as number[];
+      for (let b = 0; b < units.length; b++) {
+        if (a === b) continue;
+        const ub = units[b] as number[];
+        // Relocate station i: a → b (a keeps at least one station, so the operator count is unchanged).
+        if (ua.length > 1 && ub.every(movable)) {
+          for (const i of ua) {
+            if (!movable(i)) continue;
+            consider(withUnits(new Map([[a, ua.filter((x) => x !== i)], [b, [...ub, i]]])));
+          }
+        }
+        // Swap station i (in a) with station j (in b); each pair once.
+        if (a < b) {
+          for (const i of ua) {
+            if (!movable(i)) continue;
+            for (const j of ub) {
+              if (!movable(j)) continue;
+              consider(withUnits(new Map([[a, ua.map((x) => (x === i ? j : x))], [b, ub.map((x) => (x === j ? i : x))]])));
+            }
+          }
+        }
+      }
+    }
+    if (best === null) break;
+    const chosen: { units: number[][]; cycle: number } = best;
+    units = chosen.units;
+    current = chosen.cycle;
+    improved = true;
+  }
+  if (!improved) return null;
   const next = clonePlan(p);
-  const merged = [...(pool[best.a] as number[]), ...(pool[best.b] as number[])].sort((x, y) => x - y);
-  next.units = [...pool.filter((_, i) => i !== best.a && i !== best.b).map((u) => [...u]), merged];
-  next.units.sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0));
+  next.units = units;
   return next;
 }
 
@@ -414,7 +514,9 @@ function improveMaxOutput(
     }
     p.units.forEach((u, ui) => {
       if (u.length > 1 && u.some((i) => p.stations[i]?.tasks.some((t) => t.seq === seq))) {
-        moves.push({ plan: moveRemerge(session, p, ui, p.cycle), decision: { kind: "merged", seq, detail: "bottleneck unit unmerged; a lighter pair merged instead" } });
+        for (const r of moveRemerge(session, p, ui, REMERGE_CANDIDATES)) {
+          moves.push({ plan: r.plan, decision: { kind: "merged", seq, detail: `bottleneck unit unmerged; ${r.merged.map((i) => `WS${i + 1}`).join("+")} merged instead` } });
+        }
       }
     });
     for (const i of stationsOf(p, seq)) {
@@ -434,13 +536,23 @@ function improveMaxOutput(
       moves.push({ plan: moveSupport(session, p, seq, donor), decision: { kind: "support", seq, stationIndex: donor, detail: `WS${donor + 1} supports the bottleneck` } });
     }
 
-    let winner: { c: Candidate; decision: BuildDecision } | null = null;
-    for (const m of moves) {
-      if (!m.plan || session.evaluations >= stopAt) continue;
-      if (m.plan.units.length > maxUnits) continue;
-      const c = realize(session, m.plan);
-      if (!c || !c.evaluation.feasible) continue;
-      if (betterForMaxOutput(c, winner?.c ?? best)) winner = { c, decision: m.decision };
+    // Typed via `as` so TypeScript does not narrow it to null (it is assigned inside `pick`).
+    let winner = null as { c: Candidate; decision: BuildDecision } | null;
+    const pick = (list: typeof moves) => {
+      for (const m of list) {
+        if (!m.plan || session.evaluations >= stopAt) continue;
+        if (m.plan.units.length > maxUnits) continue;
+        const c = realize(session, m.plan);
+        if (!c || !c.evaluation.feasible) continue;
+        if (betterForMaxOutput(c, winner?.c ?? best)) winner = { c, decision: m.decision };
+      }
+    };
+    pick(moves);
+    // Fallback when no local move helps: regroup the stations among the same
+    // operators (who works which stations) — costlier, so only when stuck.
+    if (!winner) {
+      const regrouped = regroupUnits(session, p);
+      if (regrouped) pick([{ plan: regrouped, decision: { kind: "merged", seq, detail: "stations regrouped among the same operators to relieve the predicted bottleneck" } }]);
     }
     if (!winner) break;
     best = winner.c;
@@ -535,7 +647,7 @@ export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
   const lowerCycle = smv / n;
   const bottleneck = improved.evaluation.metrics.kpis.bottleneckWorkload ?? Number.POSITIVE_INFINITY;
   return finish(session, objective, improved, decisions, {
-    method: "Estimated: RPW station construction + binary search on cycle + greedy merging + exact bottleneck operator assignment + best-improvement local search.",
+    method: "Estimated: RPW station construction + binary search on cycle + greedy merging + exact bottleneck operator assignment + best-improvement local search (incl. regrouping stations among operators).",
     provenOptimal: Math.abs(bottleneck - lowerCycle) <= EPSILON,
     lowerBound: (n * 60) / smv,
     note: `Standard-pace output can never exceed ${((n * 60) / smv).toFixed(2)} pcs/hr with ${n} operators (potential output). Not proven optimal unless it reaches that bound.`,
