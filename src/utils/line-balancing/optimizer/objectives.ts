@@ -154,6 +154,32 @@ const stationsOf = (p: StationPlan, seq: number): number[] =>
   p.stations.map((s, i) => (s.tasks.some((t) => t.seq === seq) ? i : -1)).filter((i) => i >= 0);
 const unitIndexOf = (p: StationPlan, stationIndex: number): number => p.units.findIndex((u) => u.includes(stationIndex));
 
+/** Every station that does `seq`: its own tasks (split shares included) and support. Ascending. */
+const stationsDoing = (p: StationPlan, seq: number): number[] =>
+  p.stations.map((s, i) => (s.tasks.some((t) => t.seq === seq) || s.support?.seq === seq ? i : -1)).filter((i) => i >= 0);
+
+/**
+ * Stations where more work on `seq` keeps precedence (the rule of
+ * validateLayoutConstraints: an op starts at or after the LAST station of each
+ * predecessor): at or after the last station of every predecessor of `seq`,
+ * and at or before the first station of every successor. Indices, inclusive;
+ * lo > hi means no station qualifies.
+ */
+export function supportWindow(graph: TaskGraph, p: StationPlan, seq: number): { lo: number; hi: number } {
+  const task = graph.tasks.get(seq);
+  let lo = 0;
+  let hi = p.stations.length - 1;
+  for (const pred of task?.preds ?? []) {
+    const at = stationsDoing(p, pred);
+    if (at.length > 0) lo = Math.max(lo, at[at.length - 1] as number);
+  }
+  for (const succ of task?.succs ?? []) {
+    const at = stationsDoing(p, succ);
+    if (at.length > 0) hi = Math.min(hi, at[0] as number);
+  }
+  return { lo, hi };
+}
+
 // ── Moves ───────────────────────────────────────────────────────────────────
 
 /** One more parallel station for `seq` (uses a spare operator). */
@@ -229,12 +255,18 @@ function moveShift(session: OptimizerSession, p: StationPlan, seq: number, from:
   return next;
 }
 
-/** Station `donor` gives support minutes to the (dedicated) stations of `seq`. */
+/**
+ * Station `donor` gives support minutes to the (dedicated) stations of `seq`.
+ * The donor must lie in supportWindow(): support work placed after a successor
+ * (or before a predecessor) of `seq` would make pieces flow back up the line.
+ */
 function moveSupport(session: OptimizerSession, p: StationPlan, seq: number, donor: number): StationPlan | null {
   const task = session.graph.tasks.get(seq) as TaskInfo;
   const own = stationsOf(p, seq);
   const d = p.stations[donor];
   if (!d || own.includes(donor) || d.split || d.support || p.units[unitIndexOf(p, donor)]?.length !== 1) return null;
+  const window = supportWindow(session.graph, p, seq);
+  if (donor < window.lo || donor > window.hi) return null;
   if (own.some((i) => (p.stations[i]?.tasks.length ?? 0) !== 1)) return null; // receiving stations must be dedicated
   if (!task.isFree && d.machine !== task.mcType) return null;
   const donorTasks = d.tasks.map((t) => session.graph.tasks.get(t.seq) as TaskInfo);
@@ -393,7 +425,11 @@ function improveMaxOutput(
         }
       }
     }
-    const donors = p.stations.map((_, i) => i).sort((a, b) => (p.stations[a]?.load ?? 0) - (p.stations[b]?.load ?? 0)).slice(0, 5);
+    // The 5 lightest stations among those where support keeps precedence.
+    const window = supportWindow(session.graph, p, seq);
+    const donors = p.stations.map((_, i) => i)
+      .filter((i) => i >= window.lo && i <= window.hi)
+      .sort((a, b) => (p.stations[a]?.load ?? 0) - (p.stations[b]?.load ?? 0)).slice(0, 5);
     for (const donor of donors) {
       moves.push({ plan: moveSupport(session, p, seq, donor), decision: { kind: "support", seq, stationIndex: donor, detail: `WS${donor + 1} supports the bottleneck` } });
     }

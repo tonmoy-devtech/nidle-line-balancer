@@ -7,7 +7,8 @@
 //   MACHINE_TYPE_MISMATCH          an assigned op needs a machine other than the WS machine
 //                                  (FREE_TYPES / helper types may join any WS — v3 rule)
 //   MACHINE_INVENTORY_EXCEEDED     more WS use a machine type than the line owns
-//   PRECEDENCE_VIOLATION           an op is placed on an earlier WS than one of its predecessors
+//   PRECEDENCE_VIOLATION           an op starts on an earlier WS than the LAST WS where one of its
+//                                  predecessors is done (assigned, split share or support)
 //   TRAINING_REQUIRED_UNQUALIFIED  a TR op is given to an operator not trained for it
 //   SKILL_BELOW_THRESHOLD          operator's machine-type performance < minimum (0.70)
 //   MISSING_SKILL_DATA (info)      no skill record for that operator × machine type
@@ -65,7 +66,7 @@ export function validateLayoutConstraints(input: LayoutInput, context: Constrain
   };
 
   const machinesUsed: Record<string, number> = {};
-  const firstWs = new Map<number, number>(); // seq → earliest WS where it is done
+  const wsOf = new Map<number, number[]>(); // seq → every WS where it is done (assigned or support), ascending
 
   for (const ws of workstations) {
     const assigned = [...new Set(ws.assignOps.map((r) => r.seq))]
@@ -73,7 +74,11 @@ export function validateLayoutConstraints(input: LayoutInput, context: Constrain
       .map((s) => opBySeq.get(s))
       .filter((o): o is OBOperation => o !== undefined);
     const all = opsOn(ws);
-    for (const op of all) firstWs.set(op.seq, Math.min(firstWs.get(op.seq) ?? Infinity, ws.no));
+    for (const op of all) {
+      const list = wsOf.get(op.seq) ?? [];
+      if (!list.includes(ws.no)) list.push(ws.no);
+      wsOf.set(op.seq, list);
+    }
 
     // ── Machine type: the WS machine, or the first non-helper assigned op's machine (v3 rule) ──
     const wsMc = normalizeMcType(ws.mcType) || normalizeMcType(assigned.find((o) => !isFree(o.mcType))?.mcType);
@@ -137,16 +142,24 @@ export function validateLayoutConstraints(input: LayoutInput, context: Constrain
     }
   }
 
-  // ── Precedence order on the line: firstWs(op) ≥ firstWs(predecessor) ──
+  // ── Precedence order on the line: firstWs(op) ≥ lastWs(predecessor) ──
+  // Every WS that does an op — its assigned WS, each share of a split and each
+  // support WS — produces pieces of it in parallel, and the line flows
+  // WS1 → WSn. So an op may start only at or after the LAST WS where each of
+  // its predecessors is done; otherwise pieces of the predecessor would have to
+  // travel back up the line. The same WS is allowed.
   for (const [seq, preds] of precedence.predecessors) {
-    const at = firstWs.get(seq);
+    const at = wsOf.get(seq)?.[0];
     if (at === undefined) continue;
     for (const p of preds) {
-      const pAt = firstWs.get(p);
-      if (pAt !== undefined && at < pAt) {
-        warnings.add("PRECEDENCE_VIOLATION", "error",
-          `Seq ${seq} starts on WS${at}, before its predecessor seq ${p} on WS${pAt}.`, { wsNo: at, seq });
-      }
+      const pWs = wsOf.get(p);
+      const pLast = pWs?.[pWs.length - 1];
+      if (pWs === undefined || pLast === undefined || at >= pLast) continue;
+      const message = pWs.length === 1
+        ? `Seq ${seq} starts on WS${at}, before its predecessor seq ${p} on WS${pLast}.`
+        : `Seq ${seq} starts on WS${at}, but its predecessor seq ${p} is also done on WS${pLast} ` +
+          `(seq ${p} is on ${pWs.map((n) => `WS${n}`).join(", ")}); every WS of seq ${p} must come at or before WS${at}.`;
+      warnings.add("PRECEDENCE_VIOLATION", "error", message, { wsNo: at, seq });
     }
   }
 

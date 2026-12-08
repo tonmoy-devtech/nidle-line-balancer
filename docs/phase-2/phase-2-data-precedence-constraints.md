@@ -43,7 +43,7 @@ Constraints are checked separately from the metrics, so the audited formulas are
 |---|---|
 | `MACHINE_TYPE_MISMATCH` | An assigned op needs a machine other than the WS machine. The WS machine is the stated one, or else the first machine op's (v3 rule). `FREE_TYPES` / helper ops may join any WS. |
 | `MACHINE_INVENTORY_EXCEEDED` | More WS use a machine type than the line owns |
-| `PRECEDENCE_VIOLATION` | An op's first WS number is lower than one of its predecessors' (the line flows WS1 → WSn; the same WS is allowed) |
+| `PRECEDENCE_VIOLATION` | An op's first WS number is lower than the **last** WS number where one of its predecessors is done — assigned, each split share and each support WS all count (the line flows WS1 → WSn; the same WS is allowed). Engine 1.0.1; before that only the predecessor's first WS was compared. |
 | `TRAINING_REQUIRED_UNQUALIFIED` | A TR op is given to an operator not trained for it |
 | `SKILL_BELOW_THRESHOLD` | The operator's machine-type performance is below 0.70 (`MISSING_SKILL_DATA` is info only) |
 | `MAX_OPERATIONS_PER_WORKSTATION` / `MAX_PARTS_PER_WORKSTATION` | More than 3 operations / more than 2 parts on one WS. Both limits are configurable. |

@@ -87,4 +87,4 @@ export const DEFAULT_SETTINGS: LayoutSettings = {
  * rule, Phase 2 constraints). Stored with every approval so a later engine
  * change is visible. Bump it whenever a formula, rule or constraint changes.
  */
-export const ENGINE_VERSION = "1.0.0";
+export const ENGINE_VERSION = "1.0.1"; // 1.0.1: PRECEDENCE_VIOLATION checks every WS of a predecessor (support / split), not only its first
