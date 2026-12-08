@@ -4,3 +4,8 @@ dist
 .DS_Store
 .claude/
 *.tsbuildinfo
+
+# Local environment files (may hold secrets)
+.env
+.env.local
+.env.*.local
