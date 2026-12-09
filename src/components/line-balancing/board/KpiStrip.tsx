@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
-import { formatKpi, formatNumber, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
-import { issueGroups, outputNullReason } from "../../../utils/line-balancing/board/boardSelectors.ts";
+import { formatKpi, formatNumber, KPI_DEFINITIONS, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
+import { issueGroups, outputNullReason, predictedBottleneckSeqs } from "../../../utils/line-balancing/board/boardSelectors.ts";
 
 const WARN_TEXT = "text-amber-700 dark:text-amber-300";
 
@@ -65,6 +65,7 @@ export default function KpiStrip() {
   /** Times per piece on this strip: 2 decimals (display only). */
   const minPc = (v: number | null) => (v === null ? "—" : `${formatNumber(v, 2)} min/pc`);
   const positionsDiffer = Math.abs(k.layoutMP - k.layoutPeople) > 1e-9;
+  const predictedSeqs = predictedBottleneckSeqs(evaluation);
 
   const tiles: Tile[] = [
     {
@@ -89,11 +90,11 @@ export default function KpiStrip() {
       formula: "The goal you set in Settings (pcs/hr). Takt time = 60 ÷ target.",
     },
     {
-      key: "bottleneck",
-      label: "Bottleneck",
+      key: "standardBottleneck",
+      label: "Standard bottleneck",
       value: minPc(k.bottleneckWorkload),
       sub: k.bottleneckSeqs.length > 0 ? `op ${k.bottleneckSeqs.join(", ")}` : undefined,
-      formula: "Slowest operation's workload at standard pace (min/pc). The line can't run faster than this.",
+      formula: ["Slowest operation at standard pace (min/pc)", "Standard-pace output = 60 ÷ this."],
       nullReason: reasonIfNull(k.bottleneckWorkload),
     },
     {
@@ -119,11 +120,21 @@ export default function KpiStrip() {
       formula: "60 ÷ target output. Time per piece needed to meet the target.",
     },
     {
-      key: "cl",
-      label: "CL (pitch time)",
-      value: minPc(k.pitchTime),
-      formula: "Style SMV ÷ Planned MP. Ideal work per person; UCL / LCL = CL ± balance tolerance.",
+      key: "predictedBottleneck",
+      label: "Predicted bottleneck",
+      value: minPc(k.predictedBottleneckWorkload),
+      sub: predictedSeqs.length > 0 ? `op ${predictedSeqs.join(", ")}` : undefined,
+      formula: ["Slowest operation with the operators' real performance (min/pc)", "Predicted output = 60 ÷ this × (1 − NPT %)."],
+      nullReason: reasonIfNull(k.predictedBottleneckWorkload),
     },
+  ];
+
+  /** Secondary KPIs: same engine values, shown on demand. Labels and rounding from KPI_DEFINITIONS. */
+  const details: [KpiKey, number | null][] = [
+    ["layoutMP", k.layoutMP], ["distinctOperators", k.distinctOperators], ["unstaffedPositions", k.unstaffedPositions],
+    ["standardPaceOutput", k.standardPaceOutput], ["plannedOutput", k.plannedOutput], ["plannedLineEfficiencyPct", k.plannedLineEfficiencyPct],
+    ["pitchTime", k.pitchTime], ["ucl", k.ucl], ["lcl", k.lcl],
+    ["minimumMP", k.minimumMP], ["totalAMan", k.totalAMan], ["totalRMan", k.totalRMan],
   ];
 
   return (
@@ -141,6 +152,17 @@ export default function KpiStrip() {
         {tiles.map((t, i) => <KpiTile key={t.key} tile={t} index={i} />)}
       </dl>
       {nullReason && <p className="mt-2 text-xs text-rose-700 dark:text-rose-300">Output KPIs: {nullReason}</p>}
+      <details className="mt-3 border-t border-gray-100 pt-2 dark:border-gray-800">
+        <summary className="cursor-pointer text-xs font-semibold text-gray-600 dark:text-gray-300">More KPIs</summary>
+        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-6">
+          {details.map(([key, value]) => (
+            <div key={key} className="min-w-0">
+              <dt className="truncate text-[11px] text-gray-500 dark:text-gray-400">{KPI_DEFINITIONS[key].label}</dt>
+              <dd className="text-sm font-semibold">{formatKpi(key, value)}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </section>
   );
 }

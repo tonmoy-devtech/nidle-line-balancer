@@ -565,9 +565,9 @@ function improveMaxOutput(
 
 // ── Alternatives ────────────────────────────────────────────────────────────
 
-function infeasible(objective: OptimizationObjective, reason: string, session?: OptimizerSession): LayoutAlternative {
+function infeasible(objective: OptimizationObjective, reason: string, session?: OptimizerSession, status: "infeasible" | "notRun" = "infeasible"): LayoutAlternative {
   return {
-    objective, label: OBJECTIVE_LABELS[objective], status: "infeasible", reason,
+    objective, label: OBJECTIVE_LABELS[objective], status, reason,
     plan: null, assignment: null, layout: null, evaluation: null,
     optimality: { method: "—", provenOptimal: false, outputUpperBound: null, manpowerLowerBound: null, note: reason },
     skillFit: null, machineUtilizationPct: null, explanations: [], decisions: [],
@@ -721,14 +721,24 @@ function predictedWorkContent(session: OptimizerSession): number | null {
   return work;
 }
 
-/** Minimum Manpower whose PREDICTED output meets the target (approved decision). */
-export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlternative): LayoutAlternative {
+/** Message of a Minimum Manpower run without a target output (simplification Phase 3). */
+export const MIN_MANPOWER_NEEDS_TARGET =
+  "Not run: Minimum Manpower needs a required target output (pcs/hr). Enter one to find the fewest operators whose predicted output meets it.";
+
+/**
+ * Minimum Manpower whose PREDICTED output meets the REQUIRED target (approved
+ * decision). Without a target output it is not run (status "notRun"): it no
+ * longer borrows Maximum Output's predicted output as a target, which only
+ * repeated the Maximum Output layout at several times the cost.
+ */
+export function optimizeMinManpower(input: OptimizerInput): LayoutAlternative {
   const objective: OptimizationObjective = "minManpower";
+  const target = input.settings.targetOutputPerHour;
+  if (target === null) return infeasible(objective, MIN_MANPOWER_NEEDS_TARGET, undefined, "notRun");
   const session = createSession(input);
   if ("reason" in session) return infeasible(objective, session.reason);
   const effPct = input.settings.targetEfficiencyPct;
-  const target = input.settings.targetOutputPerHour ?? reference?.evaluation?.metrics.kpis.predictedOutput ?? null;
-  if (target === null || !(target > 0)) return infeasible(objective, "Set a target output (or generate Max Output first).", session);
+  if (!(target > 0)) return infeasible(objective, "The target output must be greater than 0.", session);
   if (!(effPct > 0 && effPct <= PERCENT)) return infeasible(objective, "Target efficiency must be between 0 and 100 %.", session);
 
   const meets = (c: Candidate) => meetsTargetOutput(c.evaluation, target);
@@ -854,7 +864,7 @@ export function optimizeBestSkillFit(input: OptimizerInput, reference: LayoutAlt
 /** All three alternatives, generated in dependency order. */
 export function generateAlternatives(input: OptimizerInput): LayoutAlternative[] {
   const maxOutput = optimizeMaxOutput(input);
-  const minManpower = optimizeMinManpower(input, maxOutput);
+  const minManpower = optimizeMinManpower(input);
   const bestFit = optimizeBestSkillFit(input, maxOutput);
   return [maxOutput, minManpower, bestFit];
 }

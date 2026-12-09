@@ -1,9 +1,8 @@
 import { AlertTriangle, ExternalLink, Info } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
 import Spinner from "../../common/Spinner.tsx";
-import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import OptimalityNote, { OptimalityBadge } from "./OptimalityNote.tsx";
-import { formatKpi, formatShare, KPI_DEFINITIONS, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
+import { formatKpi, KPI_DEFINITIONS, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
 import type { MinManpowerTarget } from "../../../utils/line-balancing/suggestPresentation.ts";
 import type { LayoutAlternative } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
 
@@ -23,18 +22,18 @@ interface Props {
 /** One AI Suggest alternative. Every number is an engine value, rounded for display only. */
 export default function AlternativeCard({ alt, target, canOpen, openDisabledReason, busy, onOpen, actionLabel = "Open on board", targetSource = "step 3" }: Props) {
   const k = alt.evaluation?.metrics.kpis;
-  const rows: { key: KpiKey; value: number | null | undefined; text?: string }[] = k
+  const rows: { key: KpiKey; value: number | null | undefined }[] = k
     ? [
-        { key: "layoutMP", value: k.layoutMP },
+        // Core KPIs only; positions, standard-pace output, IoT history coverage and
+        // machine utilisation are in the Compare table.
         { key: "layoutPeople", value: k.layoutPeople },
         { key: "workstations", value: alt.layout?.workstations.length ?? null },
         { key: "predictedOutput", value: k.predictedOutput },
-        { key: "standardPaceOutput", value: k.standardPaceOutput },
+        { key: "predictedBottleneckWorkload", value: k.predictedBottleneckWorkload },
         { key: "balanceEfficiencyPct", value: k.balanceEfficiencyPct },
         { key: "predictedLineEfficiencyPct", value: k.predictedLineEfficiencyPct },
-        { key: "minSkillMargin", value: alt.skillFit?.minSkillMargin },
-        { key: "historyBackedSharePct", value: null, text: formatShare(alt.skillFit?.historyBackedShare) },
-        { key: "machineUtilizationPct", value: alt.machineUtilizationPct },
+        // The smallest skill margin is what Best Skill Fit optimises, so only that card shows it.
+        ...(alt.objective === "bestSkillFit" ? [{ key: "minSkillMargin" as const, value: alt.skillFit?.minSkillMargin }] : []),
       ]
     : [];
   const efficiencyFlag = (key: KpiKey, value: number | null | undefined) =>
@@ -50,27 +49,26 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
       </header>
 
       <div className="flex-1 space-y-3 p-4 text-sm">
-        {alt.objective === "minManpower" && target && target.kind !== "none" && (
-          <p className={target.kind === "derived" ? ui.notice.info : "text-xs text-gray-600 dark:text-gray-300"}>
+        {alt.objective === "minManpower" && target && target.kind === "entered" && (
+          <p className="text-xs text-gray-600 dark:text-gray-300">
             <Info size={14} className="mr-1 inline" aria-hidden />
-            Target: <b>{formatKpi("targetOutput", target.value)}</b>
-            {target.kind === "derived"
-              ? <> — derived from Maximum Output's predicted output, <b>not a target you entered</b>. Enter a target in {targetSource} to use your own.</>
-              : ` (entered in ${targetSource}).`}
+            Target: <b>{formatKpi("targetOutput", target.value)}</b> (entered in {targetSource}).
           </p>
         )}
 
-        {alt.status !== "ok" ? (
+        {alt.status === "notRun" ? (
+          <p className={`flex gap-2 ${ui.notice.info}`}><Info size={16} className="mt-0.5 shrink-0" aria-hidden /> <span>{alt.reason} Enter it in {targetSource}.</span></p>
+        ) : alt.status !== "ok" ? (
           <p className={`flex gap-2 ${ui.notice.warn}`}><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> {alt.reason}</p>
         ) : (
           <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
             {rows.map((r) => (
               <div key={r.key} className="min-w-0">
                 <dt className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
-                  {KPI_DEFINITIONS[r.key].label} {r.key === "machineUtilizationPct" && <ProvisionalBadge title="Machine utilisation is a provisional Phase 3 KPI, not an approved NIDLE formula." />}
+                  {KPI_DEFINITIONS[r.key].label}
                 </dt>
                 <dd className={`font-semibold ${efficiencyFlag(r.key, r.value) ? "text-amber-700 dark:text-amber-300" : ""}`}>
-                  {r.text ?? formatKpi(r.key, r.value)}
+                  {formatKpi(r.key, r.value)}
                   {efficiencyFlag(r.key, r.value) && <AlertTriangle size={12} className="ml-1 inline" aria-label="Above 100 %" />}
                 </dd>
               </div>
@@ -83,7 +81,7 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
             {overHundred.map((w) => <li key={w.message}><AlertTriangle size={12} className="mr-1 inline" aria-hidden />{w.message}</li>)}
           </ul>
         )}
-        <OptimalityNote alt={alt} />
+        {alt.status !== "notRun" && <OptimalityNote alt={alt} />}
       </div>
 
       {alt.status === "ok" && (

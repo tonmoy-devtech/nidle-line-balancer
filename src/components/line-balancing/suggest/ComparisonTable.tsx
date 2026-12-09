@@ -24,14 +24,14 @@ export default function ComparisonTable({ rows, alternatives }: { rows: readonly
           {rows.map((row) => (
             <tr key={row.key} className="border-t border-gray-100 dark:border-gray-800">
               <th scope="row" className={`${ui.td} text-left font-medium`}>
-                {row.label} <span className="font-normal text-gray-500 dark:text-gray-400">{row.unit ? `(${row.unit})` : ""}</span>
+                {row.label} <span className="font-normal text-gray-500 dark:text-gray-400">{row.unit && !row.label.includes(`(${row.unit})`) ? `(${row.unit})` : ""}</span>
                 {row.provisional && <span className="ml-1"><ProvisionalBadge /></span>}
               </th>
               {alternatives.map((a) => {
                 const best = isBest(row, a.objective);
                 return (
                   <td key={a.objective} className={`${ui.td} text-right font-mono ${best ? "font-bold text-emerald-700 dark:text-emerald-300" : ""}`}>
-                    {a.status !== "ok" ? <span className="font-sans text-xs text-gray-500">no result</span> : formatNumber(row.values[a.objective], decimalsFor(row.unit))}
+                    {a.status !== "ok" ? <span className="font-sans text-xs text-gray-500">{a.status === "notRun" ? "not run" : "no result"}</span> : formatNumber(row.values[a.objective], decimalsFor(row.unit))}
                     {best && <span className="sr-only"> (better)</span>}
                   </td>
                 );

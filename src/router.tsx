@@ -18,9 +18,6 @@ const LayoutAnalytics = lazy(() => import("./pages/line-balancing/LayoutAnalytic
 const LayoutReview = lazy(() => import("./pages/line-balancing/LayoutReview.tsx"));
 const RulesSettings = lazy(() => import("./pages/line-balancing/RulesSettings.tsx"));
 const MasterData = lazy(() => import("./pages/line-balancing/MasterData.tsx"));
-// Engine check is hidden from the UI for now (page kept in pages/EngineStatus.tsx).
-// To bring it back, uncomment this import, its route below and its NAV_ITEMS entry.
-// const EngineStatus = lazy(() => import("./pages/EngineStatus.tsx"));
 
 export const router = createBrowserRouter([
   {
@@ -45,7 +42,6 @@ export const router = createBrowserRouter([
       },
       { path: ROUTES.settings.path, element: <RulesSettings /> },
       { path: ROUTES.data.path, element: <MasterData /> },
-      // { path: ROUTES.engineCheck.path, element: <EngineStatus /> }, // hidden: see EngineStatus import above
       { path: "*", element: <NotFound /> },
     ],
   },

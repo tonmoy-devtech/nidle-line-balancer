@@ -43,7 +43,7 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
   const openBlock = freshness === "stale"
     ? "Inputs changed since this run. Run AI Suggest again before opening a result."
     : nameProblem ? `${nameProblem} (step 1)` : null;
-  const target = result && derived.input ? minManpowerTarget(derived.input, result.alternatives) : null;
+  const target = result && derived.input ? minManpowerTarget(derived.input) : null;
   const overrideCount = Object.keys(state.overrides.attendance).length + Object.keys(state.overrides.machines).length;
   const s = derived.settingsValidation.settings;
 
@@ -56,7 +56,7 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
             ["Line", line?.name ?? "—"],
             ["Name", state.name || "—"],
             ["Planned MP", state.settings.plannedMP || "—"],
-            ["Target", state.settings.targetOutputPerHour.trim() === "" ? "empty (Min Manpower uses Max Output's predicted output)" : `${state.settings.targetOutputPerHour} pcs/hr`],
+            ["Target", state.settings.targetOutputPerHour.trim() === "" ? "empty (Minimum Manpower is not run)" : `${state.settings.targetOutputPerHour} pcs/hr`],
             ["Eff / tol / NPT", s ? `${s.targetEfficiencyPct} / ${s.balanceTolerancePct} / ${s.expectedNptPct} %` : "invalid"],
             ["Present operators", derived.input ? String(derived.input.operators.filter((o) => o.present).length) : "—"],
             ["Overrides", overrideCount === 0 ? "none" : `${overrideCount} (this layout only)`],
@@ -133,7 +133,7 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
             {tab === "compare" && (
               <div className="space-y-4">
                 <div className={`${ui.card} py-2`}><ComparisonTable rows={result.comparison} alternatives={result.alternatives} /></div>
-                <LimitingRulePanel sensitivity={result.ruleSensitivity} whereToChange="step 3 (Rules used)" />
+                {derived.input && derived.inputKey && <LimitingRulePanel input={derived.input} inputKey={derived.inputKey} whereToChange="step 3 (Rules used)" />}
               </div>
             )}
             {tab === "explanations" && (

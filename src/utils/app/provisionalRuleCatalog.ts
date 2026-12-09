@@ -66,25 +66,6 @@ export const PROVISIONAL_RULE_CATALOG: readonly RuleDescription[] = [
   },
 ];
 
-/** Provisional assumptions that are built into the method rather than configurable. */
-export const FIXED_PROVISIONAL_ASSUMPTIONS: readonly { name: string; meaning: string; source: string }[] = [
-  {
-    name: "Cautious precedence inference",
-    meaning: "An assembly operation waits for every feeder part not yet joined. Where that is too strict, a typed dependency (Dep) overrides it.",
-    source: "Phase 2 assumption 2",
-  },
-  {
-    name: "Line flows in workstation order",
-    meaning: "WS1 to the last WS: a predecessor must start on the same or an earlier workstation.",
-    source: "Phase 2 assumption 3",
-  },
-  {
-    name: "Machine utilisation KPI",
-    meaning: "Machine busy time per piece ÷ (machine stations × bottleneck). A new Phase 3 KPI, not an approved NIDLE formula.",
-    source: "Phase 3",
-  },
-];
-
 export function describeDefaultRules(): { rule: RuleDescription; value: string }[] {
   return PROVISIONAL_RULE_CATALOG.map((rule) => ({ rule, value: rule.format(DEFAULT_PROVISIONAL_RULES) }));
 }

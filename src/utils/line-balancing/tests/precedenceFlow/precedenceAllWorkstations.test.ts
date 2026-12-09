@@ -22,7 +22,6 @@ import { buildTaskGraph } from "../../optimizer/taskGraph.ts";
 import { constraintContextFor } from "../../optimizer/layoutMaterializer.ts";
 import { optimizerInputForStyle } from "../../optimizer/optimizerInput.ts";
 import { resolveRules } from "../../optimizer/provisionalRules.ts";
-import { runWhatIf } from "../../optimizer/whatIf.ts";
 import { ref, ws } from "../lineBalancingFixtures.ts";
 import { REPRODUCED_INVALID_LAYOUTS, type ReproducedLayout } from "./reproducedLayouts.ts";
 import type { EngineWarning, LayoutInput, LayoutSettings, OBOperation } from "../../../../types/pre-production/lineBalancing.types.ts";
@@ -229,7 +228,15 @@ describe("Reproduced invalid AI Suggest layouts (captured before the fix) are no
       assert.ok(notFeasible(e), "approval is blocked");
     });
     it(`${r.name}: AI Suggest on the same input now returns a feasible layout with no backward flow`, () => {
-      const alt = generateAlternatives(reproducedInput(r)).find((a) => a.objective === r.objective) as LayoutAlternative;
+      let input = reproducedInput(r);
+      // Captured when an empty target made Minimum Manpower use Maximum Output's predicted
+      // output. Since simplification Phase 3 it needs a typed target: give it that same
+      // value explicitly, so the same optimizer path is still checked.
+      if (r.objective === "minManpower" && input.settings.targetOutputPerHour === null) {
+        const derived = optimizeMaxOutput(input).evaluation?.metrics.kpis.predictedOutput ?? null;
+        input = { ...input, settings: { ...input.settings, targetOutputPerHour: derived } };
+      }
+      const alt = generateAlternatives(input).find((a) => a.objective === r.objective) as LayoutAlternative;
       assert.equal(alt.status, "ok");
       assert.equal(alt.evaluation?.feasible, true);
       assert.deepEqual(backwardFlows(alt.layout as LayoutInput), []);
@@ -237,9 +244,9 @@ describe("Reproduced invalid AI Suggest layouts (captured before the fix) are no
   }
 });
 
-// ── H — manual board and what-if report the same violation ─────────────────
+// ── H — the manual board reports the violation ────────────────────────────
 
-describe("H — manual board and what-if detect the same precedence violation", () => {
+describe("H — the manual board detects the precedence violation", () => {
   const input = optimizerInputForStyle(D, "STY-HOOD-03", "L01", settingsFor(20, 100));
   const baseline = optimizeMaxOutput(input);
   const layout = baseline.layout as LayoutInput;
@@ -253,7 +260,7 @@ describe("H — manual board and what-if detect the same precedence violation", 
     assert.equal(baseline.evaluation?.feasible, true);
   });
 
-  it("both workflows flag seq 9 ← seq 6 with identical precedence warnings", () => {
+  it("the board flags seq 9 ← seq 6 and blocks approval", () => {
     assert.ok(ws6 && ws9 && target);
     // Board: placement rules, then the pure edit, then the document evaluation.
     const doc = documentFromAlternative(baseline, {
@@ -266,13 +273,9 @@ describe("H — manual board and what-if detect the same precedence violation", 
     assert.equal(edited.ok, true);
     const boardDoc = { ...doc, layout: (edited as { layout: LayoutInput }).layout };
     const board = evaluateDocument(boardDoc);
-    // What-if: the same move.
-    const whatIf = runWhatIf(input, baseline, [{ kind: "moveOperation", seq: 6, fromWsNo: ws6.no, toWsNo: target.no }]);
     const prec = (e: LayoutEvaluation | null | undefined) => (e?.constraints.warnings ?? []).filter((w) => w.code === "PRECEDENCE_VIOLATION");
     assert.ok(prec(board).some((w) => w.seq === 9 && /predecessor seq 6/.test(w.message)));
-    assert.deepEqual(prec(whatIf.after.evaluation), prec(board));
     assert.equal(board.feasible, false);
-    assert.equal(whatIf.after.evaluation?.feasible, false);
     assert.ok(notFeasible(board), "approval blocked on the board");
     assert.ok(approvalBlockers(boardDoc, board).some((b) => b.code === "NOT_FEASIBLE"));
   });

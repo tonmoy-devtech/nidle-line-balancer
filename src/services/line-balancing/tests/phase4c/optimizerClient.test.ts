@@ -31,7 +31,7 @@ function harness() {
 }
 
 const input = { ob: [] } as unknown as OptimizerInput;
-const result: OptimizerJobResult = { alternatives: [], comparison: [], ruleSensitivity: { baseline: { balanceEfficiencyPct: null, predictedOutput: null }, relaxations: [], limiting: null } };
+const result: OptimizerJobResult = { alternatives: [], comparison: [] };
 
 describe("Phase 4c — C optimizer client", () => {
   it("C1: run → progress → result", () => {

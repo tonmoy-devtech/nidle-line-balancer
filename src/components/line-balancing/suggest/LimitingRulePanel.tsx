@@ -1,7 +1,10 @@
-import { Gauge } from "lucide-react";
+import { Ban, Gauge, Play } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
+import Spinner from "../../common/Spinner.tsx";
 import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
-import { formatKpi, formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
+import { useRuleCheck } from "../../../hooks/useOptimizerWorker.ts";
+import { formatElapsed, formatKpi, formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
+import type { OptimizerInput } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
 import type { RuleSensitivity } from "../../../utils/line-balancing/optimizer/ruleSensitivity.ts";
 
 /** Signed display; values that round to zero show as 0 (never "-0.0"). */
@@ -14,25 +17,20 @@ const signed = (x: number | null, d: number) => {
 /** Gain (percentage points) below which relaxing rules counts as "no effect". */
 const NO_EFFECT_PCT = 0.05;
 
-/**
- * Which provisional rule limits Maximum Output's balance efficiency. Every
- * number is the engine's evaluation of a re-run with that rule relaxed.
- * Not shown at all when relaxing the rules gains nothing.
- */
-export default function LimitingRulePanel({ sensitivity, whereToChange }: { sensitivity: RuleSensitivity; whereToChange: string }) {
+/** The engine's evaluation of each re-run with one rule relaxed. */
+function LimitingRuleResult({ sensitivity, whereToChange }: { sensitivity: RuleSensitivity; whereToChange: string }) {
   const { baseline, relaxations, limiting } = sensitivity;
   const limit = relaxations.find((r) => r.key === limiting) ?? null;
   const all = relaxations.find((r) => r.key === "all") ?? null;
   const allGains = all !== null && all.balanceGainPct !== null && all.balanceGainPct > NO_EFFECT_PCT;
-  if (!limit && !allGains) return null;
+  if (!limit && !allGains) {
+    return <p className={`mt-2 ${ui.notice.ok}`} role="status">No provisional rule limits balance efficiency for this run.</p>;
+  }
   return (
-    <section className={`${ui.card} p-4`} aria-labelledby="limiting-rule-heading">
-      <h2 id="limiting-rule-heading" className="flex items-center gap-2 text-sm font-semibold">
-        <Gauge size={16} className="text-[#7367f0]" aria-hidden /> Which rule limits balance efficiency? <ProvisionalBadge />
-      </h2>
-      <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
-        Maximum Output re-run with one provisional rule relaxed at a time. Baseline: balance {formatKpi("balanceEfficiencyPct", baseline.balanceEfficiencyPct)},
-        predicted output {formatKpi("predictedOutput", baseline.predictedOutput)}. The optimizer is a heuristic, so a relaxed run can occasionally come out lower.
+    <>
+      <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+        Baseline: balance {formatKpi("balanceEfficiencyPct", baseline.balanceEfficiencyPct)}, predicted output {formatKpi("predictedOutput", baseline.predictedOutput)}.
+        The optimizer is a heuristic, so a relaxed run can occasionally come out lower.
       </p>
       {limit && limit.balanceGainPct !== null ? (
         <p className={`mt-2 ${ui.notice.warn}`} role="status">
@@ -61,6 +59,43 @@ export default function LimitingRulePanel({ sensitivity, whereToChange }: { sens
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+/**
+ * Which provisional rule limits Maximum Output's balance efficiency. Runs only
+ * when asked (simplification Phase 3): it re-runs Maximum Output several times,
+ * so it is no longer part of every AI Suggest run. A result is shown only for
+ * the inputs it was computed from.
+ */
+export default function LimitingRulePanel({ input, inputKey, whereToChange }: { input: OptimizerInput; inputKey: string; whereToChange: string }) {
+  const { state, client } = useRuleCheck();
+  const current = "inputKey" in state && state.inputKey === inputKey;
+  return (
+    <section className={`${ui.card} p-4`} aria-labelledby="limiting-rule-heading">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 id="limiting-rule-heading" className="flex items-center gap-2 text-sm font-semibold">
+            <Gauge size={16} className="text-[#7367f0]" aria-hidden /> Which rule limits balance efficiency? <ProvisionalBadge />
+          </h2>
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">Re-runs Maximum Output with one provisional rule relaxed at a time. Takes a few seconds in the background.</p>
+        </div>
+        {state.status === "running" && current ? (
+          <button type="button" className={ui.buttonSecondary} onClick={() => client.cancel()}><Spinner size="xs" /> Checking… <Ban size={12} aria-hidden /> Cancel</button>
+        ) : (
+          <button type="button" className={ui.buttonSecondary} onClick={() => client.run(input, inputKey)}>
+            <Play size={14} aria-hidden /> {state.status === "done" && current ? "Check again" : "Check rules"}
+          </button>
+        )}
+      </div>
+      {state.status === "done" && current && (
+        <>
+          <LimitingRuleResult sensitivity={state.result} whereToChange={whereToChange} />
+          <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Checked in {formatElapsed(state.elapsedMs)}.</p>
+        </>
+      )}
+      {state.status === "failed" && current && <p className={`mt-2 ${ui.notice.error}`} role="alert">{state.message}</p>}
     </section>
   );
 }

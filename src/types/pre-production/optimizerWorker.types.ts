@@ -10,15 +10,20 @@ export const OPTIMIZER_STAGE_COUNT = 3;
 export interface OptimizerJobResult {
   alternatives: LayoutAlternative[];
   comparison: ComparisonRow[];
-  /** Which provisional rule limits Maximum Output's balance efficiency (computed after the three objectives). */
-  ruleSensitivity: RuleSensitivity;
 }
 
-/** main → worker */
-export type WorkerRequest = { type: "run"; requestId: number; input: OptimizerInput };
+/**
+ * main → worker. "run" = AI Suggest (three objectives). "ruleCheck" = which
+ * provisional rule limits Maximum Output's balance efficiency; run only when
+ * the user asks for it (simplification Phase 3).
+ */
+export type WorkerRequest =
+  | { type: "run"; requestId: number; input: OptimizerInput }
+  | { type: "ruleCheck"; requestId: number; input: OptimizerInput };
 
 /** worker → main */
 export type WorkerResponse =
   | { type: "progress"; requestId: number; stage: OptimizationObjective; label: string; completed: number; total: number; elapsedMs: number }
   | { type: "result"; requestId: number; result: OptimizerJobResult; elapsedMs: number }
+  | { type: "ruleCheckResult"; requestId: number; result: RuleSensitivity; elapsedMs: number }
   | { type: "error"; requestId: number; message: string };

@@ -82,7 +82,7 @@ export default function SuggestResults() {
   const running = state.status === "running";
   const freshness = resultFreshness(state, inputKey ?? "");
   const result = state.status === "done" ? state.result : null;
-  const target = result && input ? minManpowerTarget(input, result.alternatives) : null;
+  const target = result && input ? minManpowerTarget(input) : null;
   const currentWsKey = workstationsKey(doc.layout);
   const s = doc.layout.settings;
 
@@ -114,7 +114,7 @@ export default function SuggestResults() {
         <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 xl:grid-cols-6">
           {[
             ["Planned MP", String(s.plannedMP)],
-            ["Target", s.targetOutputPerHour === null ? "empty (Min Manpower uses Max Output's predicted output)" : `${s.targetOutputPerHour} pcs/hr`],
+            ["Target", s.targetOutputPerHour === null ? "empty (Minimum Manpower is not run)" : `${s.targetOutputPerHour} pcs/hr`],
             ["Eff / tol / NPT", `${s.targetEfficiencyPct} / ${s.balanceTolerancePct} / ${s.expectedNptPct} %`],
             ["Operations", String(doc.layout.ob.length)],
             ["Present operators", String(doc.context.operators.filter((o) => o.present).length)],
@@ -204,7 +204,7 @@ export default function SuggestResults() {
             {tab === "compare" && (
               <div className="space-y-4">
                 <div className={`${ui.card} py-2`}><ComparisonTable rows={result.comparison} alternatives={result.alternatives} /></div>
-                <LimitingRulePanel sensitivity={result.ruleSensitivity} whereToChange="a new layout (New layout wizard, step 3: Rules used); a saved layout keeps the rules it was created with" />
+                {input && inputKey && <LimitingRulePanel input={input} inputKey={inputKey} whereToChange="a new layout (New layout wizard, step 3: Rules used); a saved layout keeps the rules it was created with" />}
               </div>
             )}
             {tab === "explanations" && (

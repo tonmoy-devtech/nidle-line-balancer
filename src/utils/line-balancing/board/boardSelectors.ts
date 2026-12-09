@@ -2,6 +2,7 @@
 // Everything the board shows, READ from the document and its engine
 // evaluation. Lookups and grouping only: no arithmetic, no formula.
 import type { LayoutEvaluation } from "../layoutEvaluation.ts";
+import { EPSILON } from "../lineBalancingConstants.ts";
 import type {
   EngineWarning,
   MinuteViolation,
@@ -138,6 +139,19 @@ export function operationViews(doc: Pick<LayoutDocument, "layout">, evaluation: 
         [...byNo.values()].filter((w) => (role === "assign" ? w.assignOps : w.supportOps).some((r) => r.seq === op.seq)).map((w) => w.no).sort((a, b) => a - b);
       return { op, metrics: opMetrics.get(op.seq) ?? null, assignedWsNos: wsNos("assign"), supportWsNos: wsNos("support"), errors: warnings.filter((w) => w.seq === op.seq) };
     });
+}
+
+/**
+ * Operations at the PREDICTED bottleneck (the engine's predicted workloads
+ * equal to its predicted bottleneck, same tolerance as the engine's standard
+ * bottleneckSeqs). A selection of engine values; nothing is calculated.
+ */
+export function predictedBottleneckSeqs(evaluation: LayoutEvaluation): number[] {
+  const b = evaluation.metrics.kpis.predictedBottleneckWorkload;
+  if (b === null) return [];
+  return evaluation.metrics.operations
+    .filter((o) => o.predictedWorkload !== null && Math.abs(o.predictedWorkload - b) <= EPSILON)
+    .map((o) => o.seq);
 }
 
 /** Why the line-level output KPIs are null, in the engine's own terms (approved invalid-WS behaviour). */

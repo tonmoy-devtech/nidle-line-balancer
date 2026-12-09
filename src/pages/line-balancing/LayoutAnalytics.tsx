@@ -8,7 +8,7 @@ import * as ui from "../../components/common/uiClasses.ts";
 import BoardHeader from "../../components/line-balancing/board/BoardHeader.tsx";
 import { useLayoutEditor } from "../../contexts/LayoutEditorContext.tsx";
 import { operationWorkloadChart, settingsWhatIf, unitLoadChart, type BarChartModel } from "../../utils/line-balancing/analytics.ts";
-import { checkSettingField, type SettingField } from "../../utils/line-balancing/fieldParsing.ts";
+import { checkSettingField, SETTING_FIELD_DEFS, type SettingField } from "../../utils/line-balancing/fieldParsing.ts";
 import { formatKpi, formatNumber, KPI_DEFINITIONS } from "../../utils/line-balancing/kpiFormat.ts";
 import type { LayoutSettings } from "../../types/pre-production/lineBalancing.types.ts";
 
@@ -50,13 +50,11 @@ function BarChart({ title, unit, model, labelHeading, operatorColumn = false }: 
   );
 }
 
-const FIELDS: { key: SettingField; label: string }[] = [
-  { key: "plannedMP", label: "Planned MP" },
-  { key: "targetOutputPerHour", label: "Target output (pcs/hr)" },
-  { key: "targetEfficiencyPct", label: "Target efficiency %" },
-  { key: "balanceTolerancePct", label: "Balance tolerance %" },
-  { key: "expectedNptPct", label: "Expected NPT %" },
-];
+/** Compact labels from the shared definition: "Target output (pcs/hr)", "Target efficiency %", "Planned MP". */
+const FIELDS: { key: SettingField; label: string }[] = SETTING_FIELD_DEFS.map((d) => ({
+  key: d.field,
+  label: d.unit === "persons" ? d.label : d.unit === "%" ? `${d.label} %` : `${d.label} (${d.unit})`,
+}));
 
 const textOf = (s: LayoutSettings): Record<SettingField, string> => ({
   plannedMP: String(s.plannedMP),

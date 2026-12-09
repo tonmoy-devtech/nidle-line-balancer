@@ -26,7 +26,7 @@ export default function OptimizerProgress({ state, onCancel, onRetry }: { state:
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Spinner size="sm" className="text-[#7367f0]" />
-            {state.completed < state.total ? `Objective ${state.completed + 1} of ${state.total}` : "Comparing the alternatives and checking which rules limit balance"}
+            {state.completed < state.total ? `Objective ${state.completed + 1} of ${state.total}` : "Comparing the alternatives"}
             <span className="font-normal text-gray-500 dark:text-gray-400">· {formatElapsed(now - started)}</span>
           </div>
           <button type="button" className={ui.buttonSecondary} onClick={onCancel}>

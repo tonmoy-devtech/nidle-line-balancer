@@ -53,7 +53,8 @@ describe("Phase 4c — J worker job equals generateAlternatives", () => {
     const all = inputs.flatMap(({ input }) => runOptimizerJob(input).alternatives);
     assert.ok(all.some((a) => a.status === "ok"));
     assert.ok(all.some((a) => a.optimality.provenOptimal === false));
-    assert.ok(all.every((a) => a.status === "infeasible" ? typeof a.reason === "string" && a.reason.length > 0 : a.evaluation?.feasible === true));
+    // infeasible and notRun (Minimum Manpower without a target) always carry a reason; ok is always feasible.
+    assert.ok(all.every((a) => a.status !== "ok" ? typeof a.reason === "string" && a.reason.length > 0 : a.evaluation?.feasible === true));
   });
 
   it("J2: three progress events, in engine order", () => {

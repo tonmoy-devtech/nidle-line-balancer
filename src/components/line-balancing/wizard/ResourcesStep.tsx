@@ -5,6 +5,7 @@ import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import { formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
 import { minimumManpower } from "../../../utils/line-balancing/lineBalancingCalculations.ts";
 import { MAX_EXPECTED_NPT_PCT } from "../../../utils/line-balancing/lineBalancingConstants.ts";
+import { SETTING_FIELD_DEFS } from "../../../utils/line-balancing/fieldParsing.ts";
 import type { MasterData } from "../../../services/line-balancing/masterData.service.ts";
 import type { SettingField, WizardAction, WizardDerived, WizardState } from "../../../utils/line-balancing/wizard/wizardState.ts";
 import { defaultRuleText, type FlagRuleField, type NumericRuleField } from "../../../utils/line-balancing/wizard/ruleOverrides.ts";
@@ -21,13 +22,13 @@ const FLAG_FIELDS: { field: FlagRuleField; label: string; hint: string }[] = [
   { field: "allowMissingSkill", label: "Allow operators without a skill record", hint: "Off: an operator with no skill record for a station's machine is an error. Same rule on the board and in AI Suggest." },
 ];
 
-const FIELDS: { field: SettingField; label: string; unit: string; hint?: string; required?: boolean }[] = [
-  { field: "plannedMP", label: "Planned MP", unit: "persons", hint: "Required. Operators for Maximum Output and Best Skill Fit. A whole number; never rounded.", required: true },
-  { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr", hint: "Optional. Used by Minimum Manpower; if empty, it targets Maximum Output's predicted output." },
-  { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%" },
-  { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%" },
-  { field: "expectedNptPct", label: "Expected NPT", unit: "%", hint: `Applied only to predicted output. 0 to ${MAX_EXPECTED_NPT_PCT} %.` },
-];
+/** Wizard hints; order, labels and units come from SETTING_FIELD_DEFS. Only Planned MP is required. */
+const HINTS: Partial<Record<SettingField, string>> = {
+  plannedMP: "Required. Operators for Maximum Output and Best Skill Fit. A whole number; never rounded.",
+  targetOutputPerHour: "Required for Minimum Manpower (it is not run without one). Also sets takt time.",
+  expectedNptPct: `Applied only to predicted output. 0 to ${MAX_EXPECTED_NPT_PCT} %.`,
+};
+const FIELDS = SETTING_FIELD_DEFS.map((d) => ({ ...d, hint: HINTS[d.field], required: d.field === "plannedMP" }));
 
 export default function ResourcesStep({ master, state, derived, dispatch, plannedMpAlert = false }: {
   master: MasterData;

@@ -140,7 +140,12 @@ export interface SkillFitSummary {
 export interface LayoutAlternative {
   objective: OptimizationObjective;
   label: string;
-  status: "ok" | "infeasible";
+  /**
+   * ok = a feasible layout; infeasible = tried, no feasible layout;
+   * notRun = not attempted because a required input is missing (Minimum
+   * Manpower without a target output).
+   */
+  status: "ok" | "infeasible" | "notRun";
   reason: string | null;
   plan: StationPlan | null;
   /** unit index → operator id */

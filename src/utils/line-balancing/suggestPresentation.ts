@@ -13,6 +13,7 @@ export interface OptimalityLabel {
 
 /** D13: badge text from `provenOptimal` and the objective only (Max Output: judged on predicted output, engine 1.1.0). */
 export function optimalityLabel(alt: Pick<LayoutAlternative, "objective" | "status" | "optimality">): OptimalityLabel {
+  if (alt.status === "notRun") return { text: "Not run: no target output", tone: "none" };
   if (alt.status !== "ok") return { text: "No feasible result", tone: "none" };
   switch (alt.objective) {
     case "maxOutput":
@@ -24,22 +25,12 @@ export function optimalityLabel(alt: Pick<LayoutAlternative, "objective" | "stat
   }
 }
 
-export type MinManpowerTarget =
-  | { kind: "entered"; value: number }
-  | { kind: "derived"; value: number }
-  | { kind: "none" };
+export type MinManpowerTarget = { kind: "entered"; value: number } | { kind: "none" };
 
-/**
- * D10: the target Minimum Manpower worked to. Mirrors the optimizer's own
- * choice (the typed target, else Max Output's predicted output) by READING
- * those values; nothing is computed.
- */
-export function minManpowerTarget(input: Pick<OptimizerInput, "settings">, alternatives: readonly LayoutAlternative[]): MinManpowerTarget {
+/** D10 (simplification Phase 3): the REQUIRED target Minimum Manpower works to; none = not run. */
+export function minManpowerTarget(input: Pick<OptimizerInput, "settings">): MinManpowerTarget {
   const typed = input.settings.targetOutputPerHour;
-  if (typed !== null) return { kind: "entered", value: typed };
-  const maxOutput = alternatives.find((a) => a.objective === "maxOutput");
-  const predicted = maxOutput?.status === "ok" ? maxOutput.evaluation?.metrics.kpis.predictedOutput ?? null : null;
-  return predicted === null ? { kind: "none" } : { kind: "derived", value: predicted };
+  return typed === null ? { kind: "none" } : { kind: "entered", value: typed };
 }
 
 export const EXPLANATION_GROUPS: { scope: ExplanationScope; title: string }[] = [

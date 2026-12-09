@@ -37,6 +37,29 @@ export function parseOperationSmv(text: string): Parsed {
 
 export type SettingField = "plannedMP" | "targetOutputPerHour" | "targetEfficiencyPct" | "balanceTolerancePct" | "expectedNptPct";
 
+export interface SettingFieldDef {
+  field: SettingField;
+  label: string;
+  unit: string;
+}
+
+/**
+ * The one definition of the editable line settings: order, label and unit.
+ * Used by the wizard, the board's Settings drawer, the analytics what-if and
+ * the AI Suggest blockers. Screen-specific help text stays with each screen.
+ */
+export const SETTING_FIELD_DEFS: readonly SettingFieldDef[] = [
+  { field: "plannedMP", label: "Planned MP", unit: "persons" },
+  { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr" },
+  { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%" },
+  { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%" },
+  { field: "expectedNptPct", label: "Expected NPT", unit: "%" },
+];
+
+export const SETTING_FIELDS: readonly SettingField[] = SETTING_FIELD_DEFS.map((d) => d.field);
+
+export const SETTING_LABELS = Object.fromEntries(SETTING_FIELD_DEFS.map((d) => [d.field, d.label])) as Record<SettingField, string>;
+
 /** One setting, validated with the engine's conditions. The text itself is never changed. */
 export function checkSettingField(field: SettingField, text: string): Parsed {
   const t = text.trim();

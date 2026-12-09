@@ -1,7 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import {
   Activity,
-  Cpu,
   Database,
   FilePlus2,
   Layers,
@@ -18,7 +17,6 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   layouts: Layers,
   data: Database,
   settings: Settings2,
-  engine: Cpu,
 };
 
 interface SidebarProps {

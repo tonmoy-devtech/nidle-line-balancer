@@ -22,9 +22,9 @@ export const KPI_DEFINITIONS = {
   balanceEfficiencyPct: { label: "Balance efficiency", unit: "%", decimals: 1 },
   predictedLineEfficiencyPct: { label: "Line efficiency (predicted)", unit: "%", decimals: 1 },
   machineUtilizationPct: { label: "Machine utilisation", unit: "%", decimals: 1, provisional: true },
-  minSkillMargin: { label: "Smallest skill margin", unit: "", decimals: 2 },
+  minSkillMargin: { label: "Smallest skill margin", unit: "", decimals: 2, provisional: true },
   averagePerformance: { label: "Average performance", unit: "×", decimals: 2 },
-  historyBackedSharePct: { label: "History-backed allocations", unit: "%", decimals: 0 },
+  historyBackedSharePct: { label: "History-backed allocations", unit: "%", decimals: 0, provisional: true },
   minimumMP: { label: "Minimum MP (reference)", unit: "persons", decimals: 0 },
   targetOutput: { label: "Target output", unit: "pcs/hr", decimals: 2 },
   // Phase 4d board
@@ -42,6 +42,9 @@ export const KPI_DEFINITIONS = {
   minutes: { label: "Minutes", unit: "min/hr", decimals: 2 },
   rate: { label: "Rate", unit: "pcs/hr", decimals: 1 },
   man: { label: "Manpower", unit: "", decimals: 2 },
+  // AI Suggest comparison rows (labels shared with every other KPI view)
+  balancingLossPct: { label: "Balance loss", unit: "%", decimals: 1 },
+  constraintWarnings: { label: "Constraint warnings", unit: "count", decimals: 0 },
 } as const satisfies Record<string, KpiDefinition>;
 
 export type KpiKey = keyof typeof KPI_DEFINITIONS;

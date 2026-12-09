@@ -3,7 +3,7 @@
 // (docs/phase-4/phase-4-ui-architecture-plan.md §4).
 // Pure data + functions — no React — so it is unit-tested with node:test.
 
-export type NavIcon = "dashboard" | "newLayout" | "layouts" | "data" | "settings" | "engine";
+export type NavIcon = "dashboard" | "newLayout" | "layouts" | "data" | "settings";
 export type LayoutView = "suggest" | "board" | "analytics" | "review";
 
 export interface RouteInfo {
@@ -22,11 +22,10 @@ export const ROUTES = {
   savedLayouts: { key: "savedLayouts", path: "/layouts", title: "Saved layouts", screen: 13, description: "Every layout version with status, KPIs, search, filters and version history." },
   suggest: { key: "suggest", path: "/layouts/:id/suggest", title: "AI Suggest", screen: 5, description: "AI Suggest for a saved layout: run on its stored data and current settings, apply an alternative to the draft (one undo step). New layouts run AI Suggest in the wizard's step 4." },
   board: { key: "board", path: "/layouts/:id/board", title: "Layout board", screen: 7, description: "Manual editing with live KPIs, constraint checks and explanations." },
-  analytics: { key: "analytics", path: "/layouts/:id/analytics", title: "KPI & workload analytics", screen: 11, description: "Workload control chart, operator loads, skill heat-map and a settings what-if (apply / discard)." },
+  analytics: { key: "analytics", path: "/layouts/:id/analytics", title: "KPI & workload analytics", screen: 11, description: "Workload control chart, operator loads and a settings what-if (apply / discard)." },
   review: { key: "review", path: "/layouts/:id/review", title: "Review & approve", screen: 12, description: "Approval checklist, engine findings, workstations and the approval record." },
   settings: { key: "settings", path: "/settings", title: "Rules & settings", description: "The provisional business rules the optimizer uses, and the backup of layouts saved in this browser." },
   data: { key: "data", path: "/data", title: "Master data", description: "Read-only styles, operation breakdowns, operators, machines and lines." },
-  engineCheck: { key: "engineCheck", path: "/engine-check", title: "Engine check", description: "Runs the audited engine and the layout-storage self-test in this browser." },
 } as const satisfies Record<string, RouteInfo>;
 
 export type RouteKey = keyof typeof ROUTES;
@@ -44,12 +43,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { route: "savedLayouts", label: "Saved layouts", icon: "layouts" },
   { route: "data", label: "Master data", icon: "data" },
   { route: "settings", label: "Rules & settings", icon: "settings" },
-  // Hidden from the UI for now; uncomment together with its route in router.tsx.
-  // { route: "engineCheck", label: "Engine check", icon: "engine" },
 ];
-
-/** Routes kept in ROUTES but not mounted in the router (hidden from the UI). */
-export const HIDDEN_ROUTE_KEYS: ReadonlySet<string> = new Set(["engineCheck"]);
 
 /** Path of a layout-specific screen, with the id safely encoded. */
 export function layoutPath(id: string, view: LayoutView): string {
@@ -82,7 +76,7 @@ export function matchRoute(pattern: string, pathname: string): Record<string, st
 
 /** The route a pathname belongs to (static paths win over `:param` paths), or null. */
 export function findRoute(pathname: string): { route: RouteInfo; params: Record<string, string> } | null {
-  const all = (Object.values(ROUTES) as RouteInfo[]).filter((r) => !HIDDEN_ROUTE_KEYS.has(r.key));
+  const all = Object.values(ROUTES) as RouteInfo[];
   const ordered = [...all.filter((r) => !r.path.includes(":")), ...all.filter((r) => r.path.includes(":"))];
   for (const route of ordered) {
     const params = matchRoute(route.path, pathname);

@@ -5,7 +5,7 @@
 import { optimizerInputForStyle } from "../optimizer/optimizerInput.ts";
 import { buildPrecedenceGraph, type PrecedenceGraph } from "../precedence.ts";
 import { WarningCollector } from "../lineBalancingValidation.ts";
-import { checkSettingField, type SettingField } from "../fieldParsing.ts";
+import { checkSettingField, SETTING_FIELDS, type SettingField } from "../fieldParsing.ts";
 import { DEFAULT_SETTINGS } from "../lineBalancingConstants.ts";
 import { canonicalJson } from "../../../services/line-balancing/storage/canonicalJson.ts";
 import { applyResourceOverrides, type ResourceOverrides } from "./resourceOverrides.ts";
@@ -27,7 +27,7 @@ export type WizardStep = 0 | 1 | 2 | 3;
 export const WIZARD_STEPS = ["Style & line", "Operations", "Resources", "Start"] as const;
 
 export type { SettingField };
-export const SETTING_FIELDS: readonly SettingField[] = ["plannedMP", "targetOutputPerHour", "targetEfficiencyPct", "balanceTolerancePct", "expectedNptPct"];
+export { SETTING_FIELDS };
 
 export interface WizardState {
   step: WizardStep;
