@@ -24,7 +24,7 @@ import {
   taktTime,
   workloadFromRate,
 } from "./lineBalancingCalculations.ts";
-import { DEFAULT_EXPECTED_NPT_PCT, EPSILON, MINUTES_PER_HOUR } from "./lineBalancingConstants.ts";
+import { DEFAULT_EXPECTED_NPT_PCT, EPSILON, MAX_EXPECTED_NPT_PCT, MAX_PERFORMANCE, MIN_PERFORMANCE, MINUTES_PER_HOUR, PERCENT } from "./lineBalancingConstants.ts";
 import { buildUnits, mergedGroupLoad, type UnitDefinition } from "./workstationMerge.ts";
 import { buildPerformanceLookup, resolvePerformance } from "./operatorPerformance.ts";
 import type {
@@ -41,6 +41,7 @@ import type {
 } from "../../types/pre-production/lineBalancing.types.ts";
 import {
   isPercentBelowHundred,
+  isValidNptPct,
   isPositivePercentUpToHundred,
   normalizeOperator,
   positiveOrNull,
@@ -87,9 +88,9 @@ function validateSettings(settings: LayoutSettings, warnings: WarningCollector):
   }
 
   let expectedNptPct = settings.expectedNptPct;
-  if (!isPercentBelowHundred(expectedNptPct)) {
+  if (!isValidNptPct(expectedNptPct)) {
     warnings.add("INVALID_NPT", "warning",
-      `Expected NPT % (${String(settings.expectedNptPct)}) must be ≥ 0 and < 100. The default ${DEFAULT_EXPECTED_NPT_PCT}% is used.`);
+      `Expected NPT % (${String(settings.expectedNptPct)}) must be between 0 and ${MAX_EXPECTED_NPT_PCT} %. The default ${DEFAULT_EXPECTED_NPT_PCT}% is used.`);
     expectedNptPct = DEFAULT_EXPECTED_NPT_PCT;
   }
 
@@ -231,6 +232,7 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
   const lookup = buildPerformanceLookup(input.performance, warnings);
   const acc = new Map<number, OperationAccumulator>();
   const entriesByWs = new Map<number, AllocationEntry[]>();
+  const clipNoted = new Set<string>();
 
   for (const ws of workstations) {
     const alloc = allocations.get(ws.no) as WorkstationAllocation;
@@ -239,6 +241,13 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     const entries: AllocationEntry[] = alloc.entries.map((e) => {
       const op = opIndex.get(e.seq) as ValidOperation;
       const performance = resolvePerformance(lookup, operator, e.seq, op.mcType);
+      if (performance.clippedFrom !== undefined && operator !== null && !clipNoted.has(`${operator}\u0000${e.seq}`)) {
+        clipNoted.add(`${operator}\u0000${e.seq}`);
+        warnings.add("PERFORMANCE_CLIPPED", "info",
+          `Operator "${operator}" on seq ${e.seq}: ${performance.source === "history" ? "IoT history" : "machine skill"} performance ` +
+          `${performance.clippedFrom} is outside ${MIN_PERFORMANCE}–${MAX_PERFORMANCE}; ${performance.performance} is used.`,
+          { seq: e.seq, wsNo: ws.no, operatorId: operator });
+      }
       const entry: AllocationEntry = { ...e, performance, predictedRate: e.rate * performance.performance };
 
       const a = acc.get(e.seq) ?? {
@@ -417,6 +426,7 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
   // ── Manpower & operators (F16, F17, availability) ─────────────────────────
   const activeUnits = units.filter((u) => u.active);
   const layoutMP = activeUnits.reduce((s, u) => s + u.positions, 0);
+  const layoutPeople = activeUnits.reduce((s, u) => s + (u.kind === "merged" ? 1 : Math.max(1, Math.ceil(u.positions - EPSILON))), 0);
   const available = input.availableOperatorIds ? new Set(input.availableOperatorIds.map((id) => id.trim())) : null;
   const operatorUnits = new Map<string, string[]>();
   let unstaffedPositions = 0;
@@ -460,12 +470,31 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     warnings.add("UNUSED_PLANNED_MP", "info",
       `Planned MP is ${settings.plannedMP} but the layout uses ${layoutMP} positions.`);
   }
+  if (settings.plannedMP !== null && Math.max(layoutMP, layoutPeople) > settings.plannedMP + EPSILON) {
+    warnings.add("LAYOUT_MP_EXCEEDS_PLANNED", "warning",
+      `The layout needs more manpower than planned: Layout MP ${+layoutMP.toFixed(4)} positions / ${layoutPeople} people, Planned MP ${settings.plannedMP}.`);
+  }
+
+  const balanceEffPct = balanceEfficiency(potential, actual);
+  const plannedLineEffPct = lineEfficiency(planned, styleSmvValue, layoutMP);
+  const predictedLineEffPct = lineEfficiency(predicted, styleSmvValue, layoutMP);
+  for (const [label, value] of [
+    ["Balance efficiency", balanceEffPct],
+    ["Planned line efficiency", plannedLineEffPct],
+    ["Predicted line efficiency", predictedLineEffPct],
+  ] as const) {
+    if (value !== null && value > PERCENT + EPSILON) {
+      warnings.add("EFFICIENCY_ABOVE_100", "warning",
+        `${label} is ${value.toFixed(2)} %, above 100 %. Check the performance data, the SMVs and the available minutes before trusting it.`);
+    }
+  }
 
   const kpis: LayoutKpis = {
     styleSmv: styleSmvValue,
     effectiveStyleSmv,
     plannedMP: settings.plannedMP,
     layoutMP,
+    layoutPeople,
     distinctOperators: operatorUnits.size,
     unstaffedPositions,
     pitchTime: cl,
@@ -481,12 +510,12 @@ export function computeLayoutMetrics(input: LayoutInput): LayoutMetrics {
     standardPaceOutput: actual,
     balancingLoss: loss?.loss ?? null,
     balancingLossPct: loss?.lossPct ?? null,
-    balanceEfficiencyPct: balanceEfficiency(potential, actual),
+    balanceEfficiencyPct: balanceEffPct,
     plannedOutput: planned,
-    plannedLineEfficiencyPct: lineEfficiency(planned, styleSmvValue, layoutMP),
+    plannedLineEfficiencyPct: plannedLineEffPct,
     predictedBottleneckWorkload: predictedBottleneck,
     predictedOutput: predicted,
-    predictedLineEfficiencyPct: lineEfficiency(predicted, styleSmvValue, layoutMP),
+    predictedLineEfficiencyPct: predictedLineEffPct,
     totalAMan: validOps.some((o) => o.aMan === null) ? null : validOps.reduce((s, o) => s + (o.aMan ?? 0), 0),
     totalRMan: cl === null ? null : validOps.reduce((s, o) => s + (o.rMan ?? 0), 0),
     assignedOperationCount: validOps.filter((o) => o.rate !== null).length,

@@ -28,9 +28,10 @@ describe("Maximum Production Output — toy (docs/phase-3 §4.1)", () => {
     assertClose(k.balanceEfficiencyPct, 75);
     assert.deepEqual(a.layout?.mergeConfigs?.map((m) => m.wsIds), [[4, 7]]);
   });
-  it("does not claim optimality (150 < bound 200) and reports the bound", () => {
+  it("does not claim optimality (predicted 150 < predicted-output bound 200) and reports the bound", () => {
     assert.equal(a.optimality.provenOptimal, false);
-    assertClose(a.optimality.lowerBound, 200);
+    assertClose(a.optimality.outputUpperBound, 200);
+    assert.equal(a.optimality.manpowerLowerBound, null);
   });
   it("is feasible when re-checked independently with evaluateLayout", () => {
     assert.ok(a.layout);
@@ -50,7 +51,7 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
     const k = kpis(a);
     assert.equal(k.layoutMP, 4);
     assertClose(k.predictedOutput, 60 / 0.55);
-    assert.equal(a.optimality.lowerBound, 3);
+    assert.equal(a.optimality.manpowerLowerBound, 3);
     assert.equal(a.optimality.provenOptimal, false);
     assert.match(a.optimality.note, /gap 1/);
   });
@@ -59,14 +60,14 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
     const k = kpis(a);
     assert.equal(k.layoutMP, 4);
     assertClose(k.predictedOutput, 120);
-    assert.equal(a.optimality.lowerBound, 4);
+    assert.equal(a.optimality.manpowerLowerBound, 4);
     assert.equal(a.optimality.provenOptimal, true);
   });
   it("target 150 → 6 operators, lower bound ⌈4.5⌉ = 5 → gap 1", () => {
     const a = optimizeMinManpower(withTarget(150));
     assert.equal(kpis(a).layoutMP, 6);
     assertClose(kpis(a).predictedOutput, 150);
-    assert.equal(a.optimality.lowerBound, 5);
+    assert.equal(a.optimality.manpowerLowerBound, 5);
     assert.equal(a.optimality.provenOptimal, false);
   });
   it("the note always states predicted ≥ target and shows F5 only as a reference", () => {

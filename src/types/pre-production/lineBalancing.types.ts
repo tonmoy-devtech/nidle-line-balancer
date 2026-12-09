@@ -154,6 +154,11 @@ export interface ResolvedPerformance {
    * not "history" this shows how far below MIN_PERFORMANCE_SAMPLES the data was.
    */
   sampleCount: number;
+  /**
+   * Present only when the source value was outside MIN_PERFORMANCE…MAX_PERFORMANCE:
+   * the value before clipping. `performance` is then the clipped bound.
+   */
+  clippedFrom?: number;
 }
 
 export interface LayoutInput {
@@ -205,6 +210,10 @@ export type WarningCode =
   | "OPERATOR_UNAVAILABLE"
   | "UNSTAFFED_POSITION"
   | "INVALID_PERFORMANCE"
+  | "IOT_OUTLIER_DROPPED"
+  | "PERFORMANCE_CLIPPED"
+  | "EFFICIENCY_ABOVE_100"
+  | "LAYOUT_MP_EXCEEDS_PLANNED"
   | "INVALID_PLANNED_MP"
   | "INVALID_TOLERANCE"
   | "INVALID_EFFICIENCY"
@@ -376,8 +385,14 @@ export interface LayoutKpis {
   /** Effective work content Σ (M-SMV aware) — basis of F21/F23/F24. */
   effectiveStyleSmv: number;
   plannedMP: number | null;
-  /** F16 */
+  /** F16 — Σ positions (Av ÷ 60) of active units; may be fractional. Used by F21 / F26. */
   layoutMP: number;
+  /**
+   * Headcount: every active unit counts as whole people, ⌈positions⌉ and at
+   * least 1 (a merged group is one person). A WS with Av 30 is 0.5 position
+   * but still 1 person.
+   */
+  layoutPeople: number;
   /** F17 */
   distinctOperators: number;
   unstaffedPositions: number;

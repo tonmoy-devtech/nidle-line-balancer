@@ -3,7 +3,7 @@
 // service enforces, and the approval form. Approval goes through
 // service.approve, which re-checks everything and writes atomically; the
 // approved version then reloads read-only. Nothing is recalculated here.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, XCircle } from "lucide-react";
 import * as ui from "../../components/common/uiClasses.ts";
@@ -16,6 +16,9 @@ import { useLayoutEditor } from "../../contexts/LayoutEditorContext.tsx";
 import { layoutPath } from "../../utils/app/navigation.ts";
 import { reviewChecklist } from "../../utils/line-balancing/savedLayouts.ts";
 import { formatKpi } from "../../utils/line-balancing/kpiFormat.ts";
+import { compareObWithMaster } from "../../utils/line-balancing/masterSmvComparison.ts";
+import { loadMasterData } from "../../services/line-balancing/masterData.service.ts";
+import type { OBOperation } from "../../types/pre-production/lineBalancing.types.ts";
 import type { RepositoryError } from "../../types/pre-production/lineBalancingUi.types.ts";
 
 function Check({ ok, children }: { ok: boolean; children: React.ReactNode }) {
@@ -62,6 +65,64 @@ function WorkstationTable() {
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+/** The master OB of this layout's style: undefined while loading, null when not in master data. */
+function useMasterOb(styleId: string): OBOperation[] | null | undefined {
+  const [ob, setOb] = useState<OBOperation[] | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    loadMasterData()
+      .then((m) => alive && setOb(m.dataset.styles.find((s) => s.id === styleId)?.ob ?? null))
+      .catch(() => alive && setOb(null));
+    return () => {
+      alive = false;
+    };
+  }, [styleId]);
+  return ob;
+}
+
+/** OB SMVs that differ from the style's master OB, shown before (and after) approval. */
+function MasterSmvCheck() {
+  const { doc } = useLayoutEditor();
+  const masterOb = useMasterOb(doc.styleId);
+  const cmp = useMemo(() => (masterOb === undefined ? null : compareObWithMaster(doc.layout.ob, masterOb, doc.changeLog)), [doc.layout.ob, doc.changeLog, masterOb]);
+  if (!cmp) return null;
+  if (!cmp.styleFound) {
+    return <p className={ui.notice.info}>Style &quot;{doc.styleLabel}&quot; is not in master data, so OB SMVs cannot be compared with master.</p>;
+  }
+  const extra = cmp.notInMaster.length + cmp.missingFromLayout.length;
+  if (cmp.differences.length === 0 && extra === 0) {
+    return <p className={ui.notice.ok}>Every OB SMV matches master data.</p>;
+  }
+  return (
+    <section className={`${ui.card} p-4`} aria-labelledby="smv-master-heading">
+      <h2 id="smv-master-heading" className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
+        <AlertTriangle size={16} aria-hidden /> SMV differs from master ({cmp.differences.length})
+      </h2>
+      <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">This layout uses OB SMVs that are not the style&apos;s master values. Check them before approving: every output and efficiency depends on them.</p>
+      {cmp.differences.length > 0 && (
+        <div className={`mt-2 ${ui.tableWrap}`}>
+          <table className="w-full text-sm">
+            <thead><tr>{["Seq", "Operation", "Master SMV", "Layout SMV", "Logged change"].map((h) => <th key={h} scope="col" className={ui.th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {cmp.differences.map((d) => (
+                <tr key={d.seq} className="border-t border-gray-100 dark:border-gray-800">
+                  <th scope="row" className={`${ui.td} text-left font-semibold`}>{d.seq}</th>
+                  <td className={ui.td}>{d.operation}</td>
+                  <td className={`${ui.td} font-mono text-xs`}>{d.masterSmv}</td>
+                  <td className={`${ui.td} font-mono text-xs font-semibold text-amber-700 dark:text-amber-300`}>{d.layoutSmv}</td>
+                  <td className={`${ui.td} text-xs`}>{d.lastLoggedEdit ? `${new Date(d.lastLoggedEdit.at).toLocaleString()}: ${d.lastLoggedEdit.value} → ${d.lastLoggedEdit.newValue}` : <span className="text-gray-500">Not in this layout&apos;s change log</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {cmp.notInMaster.length > 0 && <p className="mt-2 text-xs">Operations not in master: {cmp.notInMaster.join(", ")}.</p>}
+      {cmp.missingFromLayout.length > 0 && <p className="mt-1 text-xs">Master operations missing from this layout: {cmp.missingFromLayout.join(", ")}.</p>}
     </section>
   );
 }
@@ -203,6 +264,7 @@ export default function LayoutReview() {
   return (
     <div className="space-y-4">
       <BoardHeader view="review" />
+      <MasterSmvCheck />
       {approved ? <ApprovedRecord /> : <ApprovalForm />}
       <KpiStrip />
       <Metadata />

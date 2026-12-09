@@ -12,6 +12,7 @@ export const DEFAULT_PROVISIONAL_RULES: Readonly<ProvisionalRules> = Object.free
   maxOperationsPerWorkstation: DEFAULT_CONSTRAINT_LIMITS.maxOperationsPerWorkstation,
   maxPartsPerWorkstation: DEFAULT_CONSTRAINT_LIMITS.maxPartsPerWorkstation,
   bestFitAllowedOutputLoss: 0.05,
+  allowMissingSkill: DEFAULT_CONSTRAINT_LIMITS.allowMissingSkill,
 });
 
 export function resolveRules(overrides: Partial<ProvisionalRules> | undefined): ProvisionalRules {

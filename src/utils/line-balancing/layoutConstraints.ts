@@ -1,7 +1,8 @@
 // ─── Layout constraints (Phase 2) ───────────────────────────────────────────
 // Hard production constraints checked on any layout — manual or automatic.
 // Never modifies the layout; every problem is a coded, error-severity warning
-// (MISSING_SKILL_DATA is info). Separate from computeLayoutMetrics so the
+// (MISSING_SKILL_DATA is info only when the rules allow a missing record).
+// Separate from computeLayoutMetrics so the
 // approved formulas are untouched.
 //
 //   MACHINE_TYPE_MISMATCH          an assigned op needs a machine other than the WS machine
@@ -11,13 +12,15 @@
 //                                  predecessors is done (assigned, split share or support)
 //   TRAINING_REQUIRED_UNQUALIFIED  a TR op is given to an operator not trained for it
 //   SKILL_BELOW_THRESHOLD          operator's machine-type performance < minimum (0.70)
-//   MISSING_SKILL_DATA (info)      no skill record for that operator × machine type
+//   MISSING_SKILL_DATA             no valid skill record for that operator × machine type:
+//                                  error, or info when limits.allowMissingSkill (one rule with AI Suggest)
 //   MAX_OPERATIONS_PER_WORKSTATION more distinct ops on a WS than allowed (3)
 //   MAX_PARTS_PER_WORKSTATION      more distinct parts on a WS than allowed (2)
 
 import { DEFAULT_CONSTRAINT_LIMITS, FREE_TYPES, type ConstraintLimits } from "./lineBalancingConstants.ts";
 import { buildPrecedenceGraph, type PrecedenceGraph } from "./precedence.ts";
 import { normalizeMcType, normalizeOperator, WarningCollector } from "./lineBalancingValidation.ts";
+import { buildSkillIndex, skillVerdict } from "./skillRule.ts";
 import type {
   EngineWarning,
   LayoutInput,
@@ -54,6 +57,7 @@ export function validateLayoutConstraints(input: LayoutInput, context: Constrain
   const limits: ConstraintLimits = { ...DEFAULT_CONSTRAINT_LIMITS, ...context.limits };
   const helpers = new Set([...FREE_TYPES, ...(context.helperMachineTypes ?? []).map(normalizeMcType)]);
   const isFree = (mc: string): boolean => helpers.has(normalizeMcType(mc));
+  const skills = context.machineSkills ? buildSkillIndex(context.machineSkills) : null;
 
   const opBySeq = new Map<number, OBOperation>();
   for (const op of input.ob ?? []) if (!opBySeq.has(op.seq)) opBySeq.set(op.seq, op);
@@ -116,15 +120,20 @@ export function validateLayoutConstraints(input: LayoutInput, context: Constrain
         }
       }
     }
-    if (context.machineSkills) {
+    if (skills) {
       for (const mc of new Set(assigned.map((o) => normalizeMcType(o.mcType)).filter((m) => !isFree(m)))) {
-        const skill = context.machineSkills.find((s) => normalizeOperator(s.operatorId) === operator && normalizeMcType(s.mcType) === mc);
-        if (!skill) {
+        const skill = skills.get(operator, mc);
+        const verdict = skillVerdict(skill, limits.minSkillPerformance, limits.allowMissingSkill);
+        if (verdict === "missing") {
+          warnings.add("MISSING_SKILL_DATA", "error",
+            `No ${mc} skill data for operator "${operator}" on WS${ws.no}. A missing skill record is not allowed by the rules (the same rule AI Suggest uses).`,
+            { wsNo: ws.no, operatorId: operator, mcType: mc });
+        } else if (verdict === "allowedMissing") {
           warnings.add("MISSING_SKILL_DATA", "info",
-            `No ${mc} skill data for operator "${operator}" on WS${ws.no}.`, { wsNo: ws.no, operatorId: operator, mcType: mc });
-        } else if (skill.performance < limits.minSkillPerformance) {
+            `No ${mc} skill data for operator "${operator}" on WS${ws.no}; allowed by the rules.`, { wsNo: ws.no, operatorId: operator, mcType: mc });
+        } else if (verdict === "below") {
           warnings.add("SKILL_BELOW_THRESHOLD", "error",
-            `Operator "${operator}" on WS${ws.no} has ${mc} performance ${skill.performance}; the minimum is ${limits.minSkillPerformance}.`,
+            `Operator "${operator}" on WS${ws.no} has ${mc} performance ${skill}; the minimum is ${limits.minSkillPerformance}.`,
             { wsNo: ws.no, operatorId: operator, mcType: mc });
         }
       }

@@ -90,6 +90,8 @@ export function applyReviewEffects(
     } else if (e.kind === "manualSmvSectionEmptied") {
       nextReviews = without(e.wsId, e.section);
       nextLog.push(logEntry(at, "manualSmvDropped", e.message, { wsId: e.wsId, section: e.section, value: e.value, seqs: e.previousSeqs }));
+    } else if (e.kind === "obSmvChanged") {
+      nextLog.push(logEntry(at, "obSmvChanged", e.message, { value: e.previousValue, newValue: e.value, seqs: [e.seq] }));
     } else if (e.kind === "suggestApplied") {
       // Phase 4d-5 (D14): applying an AI Suggest alternative is a notable, persisted event.
       nextLog.push(logEntry(at, "suggestApplied", e.message));

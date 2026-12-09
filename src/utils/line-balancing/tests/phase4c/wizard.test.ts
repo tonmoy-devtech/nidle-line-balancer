@@ -194,8 +194,8 @@ describe("Phase 4c — M manual start", () => {
 describe("Phase 4c — P presentation and D10 derived target", () => {
   it("P1: optimality labels come only from objective × provenOptimal × status", () => {
     const alt = (objective: LayoutAlternative["objective"], provenOptimal: boolean, status: "ok" | "infeasible" = "ok") =>
-      ({ objective, status, optimality: { method: "", provenOptimal, lowerBound: 1, note: "" } });
-    assert.deepEqual(optimalityLabel(alt("maxOutput", true)), { text: "Proven optimal output", tone: "proven" });
+      ({ objective, status, optimality: { method: "", provenOptimal, outputUpperBound: null, manpowerLowerBound: 1, note: "" } });
+    assert.deepEqual(optimalityLabel(alt("maxOutput", true)), { text: "Proven optimal predicted output", tone: "proven" });
     assert.deepEqual(optimalityLabel(alt("maxOutput", false)), { text: "Estimated, not proven optimal", tone: "heuristic" });
     assert.deepEqual(optimalityLabel(alt("minManpower", true)), { text: "Proven minimum", tone: "proven" });
     assert.deepEqual(optimalityLabel(alt("minManpower", false)), { text: "Estimated, not proven minimal", tone: "heuristic" });

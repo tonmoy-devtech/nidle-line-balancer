@@ -1,14 +1,25 @@
 // ─── Operator performance (F27) ─────────────────────────────────────────────
 // performance = SMV ÷ actual CT (ratio; 1.10 = 10 % faster than standard).
 // Same definition as NIDLE IoT (`performance = SMV × 100 / CT`), expressed as a
-// ratio. Values are NOT capped — operators may be faster than standard.
+// ratio. Operators may be faster than standard, but (PROVISIONAL, engine 1.1.0):
+//   • an IoT history record outside IOT_OUTLIER_MIN/MAX_PERFORMANCE is a
+//     measurement error and is dropped before averaging;
+//   • the resolved value is clipped to MIN_PERFORMANCE…MAX_PERFORMANCE, and the
+//     original value is kept in `clippedFrom` so the clip is always visible.
 //
 // Approved fallback chain (rule Q3):
 //   1. operator × operation history with ≥ MIN_PERFORMANCE_SAMPLES valid samples
 //   2. operator × machine-type skill (treated as SMV/CT — documented assumption)
 //   3. standard performance (1.0)
 
-import { MIN_PERFORMANCE_SAMPLES, STANDARD_PERFORMANCE } from "./lineBalancingConstants.ts";
+import {
+  IOT_OUTLIER_MAX_PERFORMANCE,
+  IOT_OUTLIER_MIN_PERFORMANCE,
+  MAX_PERFORMANCE,
+  MIN_PERFORMANCE,
+  MIN_PERFORMANCE_SAMPLES,
+  STANDARD_PERFORMANCE,
+} from "./lineBalancingConstants.ts";
 import type { PerformanceData, ResolvedPerformance } from "../../types/pre-production/lineBalancing.types.ts";
 import {
   nonNegativeOrNull,
@@ -56,6 +67,13 @@ export function buildPerformanceLookup(
       continue;
     }
     if (samples === 0) continue;
+    if (perf < IOT_OUTLIER_MIN_PERFORMANCE || perf > IOT_OUTLIER_MAX_PERFORMANCE) {
+      warnings.add("IOT_OUTLIER_DROPPED", "warning",
+        `IoT history for operator "${operator}" on seq ${rec.seq} has performance ${perf} (${samples} samples), ` +
+        `outside the plausible ${IOT_OUTLIER_MIN_PERFORMANCE}–${IOT_OUTLIER_MAX_PERFORMANCE}. It is treated as a measurement error and ignored.`,
+        { seq: rec.seq, operatorId: operator });
+      continue;
+    }
     const key = historyKey(operator, rec.seq);
     const agg = history.get(key) ?? { weightedSum: 0, samples: 0 };
     agg.weightedSum += perf * samples;
@@ -78,7 +96,14 @@ export function buildPerformanceLookup(
   return { history, skills };
 }
 
-/** F27 — resolves the performance used for one operator on one operation. */
+/** Clips a performance ratio into MIN_PERFORMANCE…MAX_PERFORMANCE; `clippedFrom` only when it changed. */
+export function clipPerformance(resolved: ResolvedPerformance): ResolvedPerformance {
+  const p = resolved.performance;
+  if (p >= MIN_PERFORMANCE && p <= MAX_PERFORMANCE) return resolved;
+  return { ...resolved, performance: p < MIN_PERFORMANCE ? MIN_PERFORMANCE : MAX_PERFORMANCE, clippedFrom: p };
+}
+
+/** F27 — resolves the performance used for one operator on one operation (clipped to the plausible band). */
 export function resolvePerformance(
   lookup: PerformanceLookup,
   operatorId: string | null,
@@ -88,11 +113,11 @@ export function resolvePerformance(
   if (operatorId !== null) {
     const hist = lookup.history.get(historyKey(operatorId, seq));
     if (hist && hist.samples >= MIN_PERFORMANCE_SAMPLES) {
-      return { performance: hist.weightedSum / hist.samples, source: "history", sampleCount: hist.samples };
+      return clipPerformance({ performance: hist.weightedSum / hist.samples, source: "history", sampleCount: hist.samples });
     }
     const skill = lookup.skills.get(skillKey(operatorId, operationMcType));
     if (skill !== undefined) {
-      return { performance: skill, source: "machineSkill", sampleCount: hist?.samples ?? 0 };
+      return clipPerformance({ performance: skill, source: "machineSkill", sampleCount: hist?.samples ?? 0 });
     }
     return { performance: STANDARD_PERFORMANCE, source: "standard", sampleCount: hist?.samples ?? 0 };
   }

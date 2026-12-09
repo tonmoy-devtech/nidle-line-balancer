@@ -6,6 +6,7 @@ import { useBoard } from "../board/BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { checkSettingField, type SettingField } from "../../../utils/line-balancing/fieldParsing.ts";
 import * as ui from "../../common/uiClasses.ts";
+import { MAX_EXPECTED_NPT_PCT } from "../../../utils/line-balancing/lineBalancingConstants.ts";
 import type { LayoutSettings, SupportMode } from "../../../types/pre-production/lineBalancing.types.ts";
 
 const FIELDS: { field: SettingField; label: string; unit: string; help: string }[] = [
@@ -13,7 +14,7 @@ const FIELDS: { field: SettingField; label: string; unit: string; help: string }
   { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr", help: "Optional (empty = none). Used by takt time and Minimum MP." },
   { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%", help: "More than 0 and at most 100." },
   { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%", help: "Sets UCL / LCL. At least 0 and below 100." },
-  { field: "expectedNptPct", label: "Expected NPT", unit: "%", help: "Applied only to predicted output (Q4). 0 to 10 %." },
+  { field: "expectedNptPct", label: "Expected NPT", unit: "%", help: `Applied only to predicted output (Q4). 0 to ${MAX_EXPECTED_NPT_PCT} %.` },
 ];
 
 export default function SettingsDrawer() {

@@ -10,7 +10,8 @@ export interface KpiDefinition {
 }
 
 export const KPI_DEFINITIONS = {
-  layoutMP: { label: "Manpower (layout MP)", unit: "persons", decimals: 2 },
+  layoutMP: { label: "Layout MP (positions)", unit: "positions", decimals: 2 },
+  layoutPeople: { label: "Layout MP (people)", unit: "persons", decimals: 0 },
   workstations: { label: "Workstations", unit: "WS", decimals: 0 },
   styleSmv: { label: "Style SMV", unit: "min/pc", decimals: 3 },
   bottleneckWorkload: { label: "Standard bottleneck", unit: "min/pc", decimals: 3 },

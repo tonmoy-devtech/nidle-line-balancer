@@ -26,6 +26,7 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
   const rows: { key: KpiKey; value: number | null | undefined; text?: string }[] = k
     ? [
         { key: "layoutMP", value: k.layoutMP },
+        { key: "layoutPeople", value: k.layoutPeople },
         { key: "workstations", value: alt.layout?.workstations.length ?? null },
         { key: "predictedOutput", value: k.predictedOutput },
         { key: "standardPaceOutput", value: k.standardPaceOutput },
@@ -37,6 +38,10 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
         { key: "machineUtilizationPct", value: alt.machineUtilizationPct },
       ]
     : [];
+  const efficiencyFlag = (key: KpiKey, value: number | null | undefined) =>
+    (key === "balanceEfficiencyPct" || key === "predictedLineEfficiencyPct") && typeof value === "number" && value > 100;
+  const overPlanned = alt.evaluation?.metrics.warnings.find((w) => w.code === "LAYOUT_MP_EXCEEDS_PLANNED") ?? null;
+  const overHundred = alt.evaluation?.metrics.warnings.filter((w) => w.code === "EFFICIENCY_ABOVE_100") ?? [];
   const warnings = alt.evaluation ? alt.evaluation.constraints.warnings.length + alt.evaluation.metrics.warnings.filter((w) => w.severity !== "info").length : 0;
 
   return (
@@ -66,10 +71,19 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
                 <dt className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
                   {KPI_DEFINITIONS[r.key].label} {r.key === "machineUtilizationPct" && <ProvisionalBadge title="Machine utilisation is a provisional Phase 3 KPI, not an approved NIDLE formula." />}
                 </dt>
-                <dd className="font-semibold">{r.text ?? formatKpi(r.key, r.value)}</dd>
+                <dd className={`font-semibold ${efficiencyFlag(r.key, r.value) ? "text-amber-700 dark:text-amber-300" : ""}`}>
+                  {r.text ?? formatKpi(r.key, r.value)}
+                  {efficiencyFlag(r.key, r.value) && <AlertTriangle size={12} className="ml-1 inline" aria-label="Above 100 %" />}
+                </dd>
               </div>
             ))}
           </dl>
+        )}
+        {alt.status === "ok" && (overPlanned || overHundred.length > 0) && (
+          <ul className={`space-y-1 text-xs ${ui.notice.warn}`}>
+            {overPlanned && <li><AlertTriangle size={12} className="mr-1 inline" aria-hidden />{overPlanned.message}</li>}
+            {overHundred.map((w) => <li key={w.message}><AlertTriangle size={12} className="mr-1 inline" aria-hidden />{w.message}</li>)}
+          </ul>
         )}
         {alt.status === "ok" && <p className="text-xs text-gray-500 dark:text-gray-400">{warnings} engine warning{warnings === 1 ? "" : "s"} · support mode: minutes</p>}
         <OptimalityNote alt={alt} />

@@ -3,7 +3,7 @@
 // whether it is a value that may be stored, using the engine's own validators
 // for settings (phase-4d-3-plan E2 = the 4c wizard rules). Never rounds,
 // clamps or defaults.
-import { isFiniteNumber, isPercentBelowHundred, isPositivePercentUpToHundred } from "./lineBalancingValidation.ts";
+import { isFiniteNumber, isPercentBelowHundred, isPositivePercentUpToHundred, isValidNptPct } from "./lineBalancingValidation.ts";
 import { MAX_EXPECTED_NPT_PCT } from "./lineBalancingConstants.ts";
 
 export type Parsed = { ok: true; value: number | null } | { ok: false; error: string };
@@ -59,7 +59,7 @@ export function checkSettingField(field: SettingField, text: string): Parsed {
       if (n === null || !isPercentBelowHundred(n) || negZero) return { ok: false, error: "Balance tolerance must be at least 0 and below 100 %." };
       return { ok: true, value: n };
     case "expectedNptPct":
-      if (n === null || !isPercentBelowHundred(n) || n > MAX_EXPECTED_NPT_PCT || negZero) return { ok: false, error: `Expected NPT must be between 0 and ${MAX_EXPECTED_NPT_PCT} %.` };
+      if (n === null || !isValidNptPct(n) || negZero) return { ok: false, error: `Expected NPT must be between 0 and ${MAX_EXPECTED_NPT_PCT} %.` };
       return { ok: true, value: n };
   }
 }

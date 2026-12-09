@@ -37,6 +37,13 @@ export const PROVISIONAL_RULE_CATALOG: readonly RuleDescription[] = [
     format: (r) => `${pct(r.minSkillPerformance)} of standard`,
   },
   {
+    key: "allowMissingSkill",
+    name: "Operator without a skill record",
+    meaning: "An operator with no skill record for a station's machine. One rule for manual layouts and AI Suggest: either an error everywhere or allowed everywhere.",
+    source: "Phase 2 assumption 5",
+    format: (r) => (r.allowMissingSkill ? "Allowed" : "Not allowed (error)"),
+  },
+  {
     key: "maxOperationsPerWorkstation",
     name: "Maximum operations per workstation",
     meaning: "Assigned and support operations counted together.",

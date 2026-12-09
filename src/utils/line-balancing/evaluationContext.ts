@@ -7,7 +7,7 @@
 
 import { evaluateLayout, type LayoutEvaluation } from "./layoutEvaluation.ts";
 import { trainedOperationsMap } from "./datasetAdapters.ts";
-import { ENGINE_VERSION } from "./lineBalancingConstants.ts";
+import { DEFAULT_CONSTRAINT_LIMITS, ENGINE_VERSION } from "./lineBalancingConstants.ts";
 import type { ConstraintContext } from "./layoutConstraints.ts";
 import type { LayoutInput } from "../../types/pre-production/lineBalancing.types.ts";
 import type { OptimizerInput } from "../../types/pre-production/lineBalancingOptimizer.types.ts";
@@ -39,6 +39,7 @@ export function evaluationContextFor(doc: ContextSource): ConstraintContext {
       maxOperationsPerWorkstation: doc.rules.maxOperationsPerWorkstation,
       maxPartsPerWorkstation: doc.rules.maxPartsPerWorkstation,
       minSkillPerformance: doc.rules.minSkillPerformance,
+      allowMissingSkill: doc.rules.allowMissingSkill ?? DEFAULT_CONSTRAINT_LIMITS.allowMissingSkill,
     },
     assemblyPartNames: new Set(doc.rules.assemblyPartNames),
   };

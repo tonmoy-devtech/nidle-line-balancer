@@ -45,7 +45,18 @@ export const MIGRATION_V1_TO_V2: Migration = {
   migrate: (record) => ({ ...record, schemaVersion: 2 }),
 };
 
-export const LAYOUT_DOCUMENT_MIGRATIONS: readonly Migration[] = [MIGRATION_V1_TO_V2];
+/**
+ * v2 → v3 (engine 1.1.0): v3 only ADDS a change-log kind ("obSmvChanged") and
+ * an optional rule (`allowMissingSkill`), so every v2 document is already a v3
+ * document apart from its version number. Same handling as v1 → v2.
+ */
+export const MIGRATION_V2_TO_V3: Migration = {
+  from: 2,
+  to: 3,
+  migrate: (record) => ({ ...record, schemaVersion: 3 }),
+};
+
+export const LAYOUT_DOCUMENT_MIGRATIONS: readonly Migration[] = [MIGRATION_V1_TO_V2, MIGRATION_V2_TO_V3];
 
 export const LAYOUT_DOCUMENT_CODEC: DocumentCodec<LayoutDocument> = {
   currentVersion: CURRENT_SCHEMA_VERSION,

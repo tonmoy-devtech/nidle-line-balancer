@@ -18,10 +18,29 @@ export const MIN_PERFORMANCE_SAMPLES = 30;
 /** Standard performance (100 %) — last fallback when no data exists. */
 export const STANDARD_PERFORMANCE = 1;
 
+/**
+ * PROVISIONAL: plausible band for a resolved performance ratio (F27). A value
+ * outside it (history mean or machine skill) is clipped to the nearest bound
+ * before it drives predicted rates, and a PERFORMANCE_CLIPPED note is raised.
+ */
+export const MIN_PERFORMANCE = 0.3;
+export const MAX_PERFORMANCE = 1.3;
+
+/**
+ * PROVISIONAL: an IoT history record outside this band is a measurement error
+ * (for example a missed or doubled cycle), not a real pace. It is dropped
+ * before averaging, with an IOT_OUTLIER_DROPPED warning.
+ */
+export const IOT_OUTLIER_MIN_PERFORMANCE = 0.1;
+export const IOT_OUTLIER_MAX_PERFORMANCE = 2;
+
 /** Approved rule Q4 — default Expected NPT %. */
 export const DEFAULT_EXPECTED_NPT_PCT = 0;
 
-/** Highest Expected NPT % a user may enter (settings input rule; values above it are rejected). */
+/**
+ * Highest Expected NPT % accepted (rule Q4 as used in the UI). The UI, the
+ * engine and the optimizer all use this one range: 0 ≤ NPT ≤ MAX_EXPECTED_NPT_PCT.
+ */
 export const MAX_EXPECTED_NPT_PCT = 10;
 
 /** Tolerance for floating-point comparisons (never used to round results). */
@@ -67,12 +86,19 @@ export interface ConstraintLimits {
   maxPartsPerWorkstation: number;
   /** Minimum operator machine-type performance (0.70 = 70 % of standard). */
   minSkillPerformance: number;
+  /**
+   * A machine station whose operator has NO skill record for that machine:
+   * false = an error (MISSING_SKILL_DATA, error), true = allowed (info only).
+   * The same rule for manual layouts and AI Suggest (utils/skillRule.ts).
+   */
+  allowMissingSkill: boolean;
 }
 
 export const DEFAULT_CONSTRAINT_LIMITS: ConstraintLimits = {
   maxOperationsPerWorkstation: 3,
   maxPartsPerWorkstation: 2,
   minSkillPerformance: 0.7,
+  allowMissingSkill: false,
 };
 
 /** Defaults matching v3 (`NewLineLayout.tsx`: allowPct 10, efficiency 85). */
@@ -90,4 +116,8 @@ export const DEFAULT_SETTINGS: LayoutSettings = {
  * rule, Phase 2 constraints). Stored with every approval so a later engine
  * change is visible. Bump it whenever a formula, rule or constraint changes.
  */
-export const ENGINE_VERSION = "1.0.1"; // 1.0.1: PRECEDENCE_VIOLATION checks every WS of a predecessor (support / split), not only its first
+export const ENGINE_VERSION = "1.1.0";
+// 1.0.1: PRECEDENCE_VIOLATION checks every WS of a predecessor (support / split), not only its first
+// 1.1.0: performance clipped to MIN/MAX_PERFORMANCE, IoT outliers dropped, efficiency > 100 % warned,
+//        missing skill record is one rule for manual and AI layouts, NPT range 0–10 % everywhere,
+//        Layout MP above Planned MP warned, headcount (people) reported beside positions

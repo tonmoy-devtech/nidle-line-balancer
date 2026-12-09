@@ -72,7 +72,7 @@ for (const style of D.styles) {
       const session = createSession(input);
       assert.ok(!("reason" in session));
       const lb = predictedManpowerLowerBound(session, 100) ?? Infinity;
-      assert.equal(alts[1]?.optimality.lowerBound, lb);
+      assert.equal(alts[1]?.optimality.manpowerLowerBound, lb);
       assert.ok((k?.layoutMP ?? 0) >= lb);
       assert.equal(alts[1]?.optimality.provenOptimal, Math.abs((k?.layoutMP ?? 0) - lb) < 1e-9);
       assert.match(alts[1]?.optimality.note ?? "", new RegExp(`Minimum MP at 85 % efficiency = ${minimumManpower(k?.styleSmv ?? 0, 100, 85)}`));

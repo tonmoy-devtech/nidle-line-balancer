@@ -103,7 +103,9 @@ describe("Polo Shirt, 18 operations, MP 5, target 50, NPT 0 (reported scenario)"
     assert.ok(predicted(maxOutput) > BEFORE.n5 * 1.1, `predicted ${predicted(maxOutput)} should clearly beat ${BEFORE.n5}`);
     assert.ok((kpis(maxOutput)?.standardPaceOutput ?? Infinity) <= potential(5) + 1e-9);
     assert.equal(maxOutput.optimality.provenOptimal, false, "still labelled estimated");
-    assert.ok(Math.abs((maxOutput.optimality.lowerBound ?? 0) - potential(5)) < 1e-9, "potential-output bound unchanged");
+    const upper = maxOutput.optimality.outputUpperBound;
+    assert.ok(upper !== null && predicted(maxOutput) <= upper + 1e-9, "predicted output stays within the predicted-output bound");
+    assert.equal(maxOutput.optimality.manpowerLowerBound, null);
   });
 
   it("Maximum Output with 6 operators beats 5 and at least matches the hand-built 6-operator layout (≥ 34.88)", () => {
@@ -126,7 +128,7 @@ describe("Polo Shirt, 18 operations, MP 5, target 50, NPT 0 (reported scenario)"
     const mp = kpis(minManpower)?.layoutMP ?? 99;
     assert.ok(mp > 5, "may exceed Planned MP 5 (5 operators cannot reach 50)");
     assert.ok(mp < BEFORE.minManpowerMP, `uses ${mp} operators (was ${BEFORE.minManpowerMP})`);
-    assert.ok((minManpower.optimality.lowerBound ?? 0) <= mp);
+    assert.ok((minManpower.optimality.manpowerLowerBound ?? 0) <= mp);
   });
 
   it("Best Skill Fit keeps its purpose: Max Output's station plan, safest assignment within 95 % of its output", () => {
@@ -285,11 +287,11 @@ describe("Maximum Output — bottleneck-aware decisions end to end", () => {
   });
 
   it("IoT history is used only with ≥ MIN_PERFORMANCE_SAMPLES samples; otherwise the machine-skill fallback", () => {
-    const history = (samples: number) => mixedInput(2, { operationHistory: [{ operatorId: "Z", seq: 1, performance: 1.5, sampleCount: samples }] });
+    const history = (samples: number) => mixedInput(2, { operationHistory: [{ operatorId: "Z", seq: 1, performance: 1.25, sampleCount: samples }] });
     const below = sessionOf(history(MIN_PERFORMANCE_SAMPLES - 1)).ctx.performance("Z", 1);
     const at = sessionOf(history(MIN_PERFORMANCE_SAMPLES)).ctx.performance("Z", 1);
     assert.deepEqual([below.source, below.performance], ["machineSkill", 1]);
-    assert.deepEqual([at.source, at.performance], ["history", 1.5]);
+    assert.deepEqual([at.source, at.performance], ["history", 1.25]);
     // The optimizer still produces a valid layout with the history in play.
     assertValidLayout(optimizeMaxOutput(history(MIN_PERFORMANCE_SAMPLES)), history(MIN_PERFORMANCE_SAMPLES), "with history");
   });

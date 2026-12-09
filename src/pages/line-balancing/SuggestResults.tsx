@@ -13,6 +13,7 @@ import Dialog from "../../components/line-balancing/board/Dialog.tsx";
 import OptimizerProgress from "../../components/line-balancing/suggest/OptimizerProgress.tsx";
 import AlternativeCard from "../../components/line-balancing/suggest/AlternativeCard.tsx";
 import ComparisonTable from "../../components/line-balancing/suggest/ComparisonTable.tsx";
+import LimitingRulePanel from "../../components/line-balancing/suggest/LimitingRulePanel.tsx";
 import ExplanationList from "../../components/line-balancing/suggest/ExplanationList.tsx";
 import { useLayoutEditor } from "../../contexts/LayoutEditorContext.tsx";
 import { resultFreshness } from "../../services/line-balancing/optimizerClient.ts";
@@ -167,7 +168,7 @@ export default function SuggestResults() {
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div role="tablist" aria-label="AI Suggest results" className="inline-flex rounded-md border border-gray-200 p-0.5 dark:border-gray-700">
-                {([["alternatives", "Alternatives"], ["compare", "Compare"], ["explanations", "Explanations"]] as [Tab, string][]).map(([t, label]) => (
+                {([["alternatives", "Alternatives"], ["compare", "Compare & rules"], ["explanations", "Explanations"]] as [Tab, string][]).map(([t, label]) => (
                   <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
                     className={`rounded px-3 py-1 text-sm ${tab === t ? "bg-[#7367f0] text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`}>
                     {label}
@@ -200,7 +201,12 @@ export default function SuggestResults() {
                 <p className="text-xs text-gray-500 dark:text-gray-400">Applying replaces this draft&apos;s workstations in one undoable step. Approved versions are never changed.</p>
               </>
             )}
-            {tab === "compare" && <div className={`${ui.card} py-2`}><ComparisonTable rows={result.comparison} alternatives={result.alternatives} /></div>}
+            {tab === "compare" && (
+              <div className="space-y-4">
+                <div className={`${ui.card} py-2`}><ComparisonTable rows={result.comparison} alternatives={result.alternatives} /></div>
+                <LimitingRulePanel sensitivity={result.ruleSensitivity} whereToChange="a new layout (New layout wizard, step 3: Rules used); a saved layout keeps the rules it was created with" />
+              </div>
+            )}
             {tab === "explanations" && (
               <div className={`${ui.card} space-y-3 p-4`}>
                 <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Alternative to explain">

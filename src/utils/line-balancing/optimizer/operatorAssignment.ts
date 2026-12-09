@@ -7,9 +7,11 @@
 //   • maximinAssignment — maximises the smallest skill margin, optionally under
 //     a cycle-time bound (exact for that criterion).
 // Hard rules: present, unused, machine skill ≥ minimum on every machine of the
-// unit, trained for every TR operation (both PROVISIONAL, configurable).
+// unit (utils/skillRule.ts — the same rule as manual layouts, including a
+// missing record), trained for every TR operation (both PROVISIONAL, configurable).
 import { buildPerformanceLookup, resolvePerformance, type PerformanceLookup } from "../operatorPerformance.ts";
-import { normalizeMcType, WarningCollector } from "../lineBalancingValidation.ts";
+import { WarningCollector } from "../lineBalancingValidation.ts";
+import { buildSkillIndex, skillMarginOf, skillVerdict } from "../skillRule.ts";
 import type { ResolvedPerformance } from "../../../types/pre-production/lineBalancing.types.ts";
 import type {
   OptimizerInput,
@@ -30,18 +32,14 @@ export interface AssignmentContext {
 }
 
 export function createAssignmentContext(graph: TaskGraph, input: OptimizerInput, rules: ProvisionalRules): AssignmentContext {
-  const skills = new Map<string, number>();
-  for (const s of input.machineSkills) {
-    const key = `${s.operatorId}\u0000${normalizeMcType(s.mcType)}`;
-    if (!skills.has(key)) skills.set(key, s.performance);
-  }
+  const skills = buildSkillIndex(input.machineSkills);
   const lookup: PerformanceLookup = buildPerformanceLookup(
     { operationHistory: input.operationHistory, machineSkills: input.machineSkills }, new WarningCollector());
   return {
     graph,
     operators: [...input.operators].sort((a, b) => a.id.localeCompare(b.id)),
     rules,
-    skill: (id, mc) => skills.get(`${id}\u0000${normalizeMcType(mc)}`),
+    skill: (id, mc) => skills.get(id, mc),
     performance: (id, seq) => resolvePerformance(lookup, id, seq, graph.tasks.get(seq)?.mcType ?? ""),
   };
 }
@@ -79,7 +77,8 @@ export function unitLoad(plan: StationPlan, unit: readonly number[]): number {
 export function rejectReason(ctx: AssignmentContext, plan: StationPlan, unit: readonly number[], op: OptimizerOperator): RejectReason | null {
   if (!op.present) return "absent";
   for (const mc of unitMachines(plan, unit)) {
-    if ((ctx.skill(op.id, mc) ?? 0) < ctx.rules.minSkillPerformance) return "skill";
+    const verdict = skillVerdict(ctx.skill(op.id, mc), ctx.rules.minSkillPerformance, ctx.rules.allowMissingSkill ?? false);
+    if (verdict === "below" || verdict === "missing") return "skill";
   }
   if (ctx.rules.enforceTraining) {
     const trained = new Set(op.trainedOperations);
@@ -99,7 +98,7 @@ export function predictedUnitCycle(ctx: AssignmentContext, plan: StationPlan, un
 export function skillMargin(ctx: AssignmentContext, plan: StationPlan, unit: readonly number[], operatorId: string): number {
   const machines = unitMachines(plan, unit);
   if (machines.length === 0) return Number.POSITIVE_INFINITY;
-  return Math.min(...machines.map((mc) => (ctx.skill(operatorId, mc) ?? 0) - ctx.rules.minSkillPerformance));
+  return Math.min(...machines.map((mc) => skillMarginOf(ctx.skill(operatorId, mc), ctx.rules.minSkillPerformance, ctx.rules.allowMissingSkill ?? false)));
 }
 
 export function canStaff(ctx: AssignmentContext, plan: StationPlan, unit: readonly number[]): boolean {

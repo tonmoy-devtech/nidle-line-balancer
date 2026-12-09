@@ -25,7 +25,7 @@ export function explainAlternative(session: OptimizerSession, alt: LayoutAlterna
     `${alt.label}: ${k.layoutMP} operators on ${layout.workstations.length} workstations. ` +
     `Target cycle ${f3(plan.cycle)} min; standard bottleneck ${k.bottleneckWorkload === null ? "—" : f3(k.bottleneckWorkload)} min; ` +
     `predicted output ${k.predictedOutput === null ? "—" : f2(k.predictedOutput)} pcs/hr (engine, incl. operator performance and NPT).` });
-  out.push({ scope: "layout", quantified: alt.optimality.lowerBound !== null, text: `${alt.optimality.method} ${alt.optimality.note}` });
+  out.push({ scope: "layout", quantified: alt.optimality.outputUpperBound !== null || alt.optimality.manpowerLowerBound !== null, text: `${alt.optimality.method} ${alt.optimality.note}` });
 
   // ── Per workstation ──
   const unitOf = new Map<number, number>();

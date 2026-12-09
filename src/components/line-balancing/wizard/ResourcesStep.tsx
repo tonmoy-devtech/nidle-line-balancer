@@ -1,12 +1,24 @@
 import { useMemo, useState, type Dispatch } from "react";
-import { AlertTriangle, Info, Search } from "lucide-react";
+import { AlertTriangle, Info, RotateCcw, Search } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
 import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import { formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
 import { minimumManpower } from "../../../utils/line-balancing/lineBalancingCalculations.ts";
 import type { MasterData } from "../../../services/line-balancing/masterData.service.ts";
 import type { SettingField, WizardAction, WizardDerived, WizardState } from "../../../utils/line-balancing/wizard/wizardState.ts";
-import { describeDefaultRules } from "../../../utils/app/provisionalRuleCatalog.ts";
+import { defaultRuleText, type FlagRuleField, type NumericRuleField } from "../../../utils/line-balancing/wizard/ruleOverrides.ts";
+
+const RULE_FIELDS: { field: NumericRuleField; label: string; hint: string }[] = [
+  { field: "minSkillPerformance", label: "Minimum machine skill", hint: "Ratio of standard (0.70 = 70 %)." },
+  { field: "maxOperationsPerWorkstation", label: "Max operations per WS", hint: "Assigned and support together." },
+  { field: "maxPartsPerWorkstation", label: "Max parts per WS", hint: "Distinct garment parts." },
+  { field: "bestFitAllowedOutputLoss", label: "Best Skill Fit output loss", hint: "Share of Max Output (0.05 = 5 %)." },
+];
+
+const FLAG_FIELDS: { field: FlagRuleField; label: string; hint: string }[] = [
+  { field: "enforceTraining", label: "Enforce training-required operations", hint: "A TR operation only goes to an operator trained for it." },
+  { field: "allowMissingSkill", label: "Allow operators without a skill record", hint: "Off: an operator with no skill record for a station's machine is an error. Same rule on the board and in AI Suggest." },
+];
 
 const FIELDS: { field: SettingField; label: string; unit: string; hint?: string; required?: boolean }[] = [
   { field: "plannedMP", label: "Planned MP", unit: "persons", hint: "Required. Operators for Maximum Output and Best Skill Fit. A whole number; never rounded.", required: true },
@@ -89,11 +101,53 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
       <section className={ui.card} aria-labelledby="rules-heading">
         <div className={ui.cardHeader}>
           <h2 id="rules-heading" className="flex items-center gap-2 text-sm font-semibold">Rules used <ProvisionalBadge /></h2>
-          <span className="text-xs text-gray-500 dark:text-gray-400">Defaults, read-only here</span>
+          <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+            {derived.rulesValidation.changed ? <span className={ui.changedBadge}>Changed for this run</span> : <span>Defaults</span>}
+            <button type="button" className={ui.buttonSecondary} onClick={() => dispatch({ type: "resetRules" })} disabled={!derived.rulesValidation.changed && Object.keys(state.ruleOverrides.text).length === 0}>
+              <RotateCcw size={12} aria-hidden /> Defaults
+            </button>
+          </div>
         </div>
-        <ul className="grid gap-x-6 gap-y-1 p-4 text-xs text-gray-600 sm:grid-cols-2 dark:text-gray-300">
-          {describeDefaultRules().map(({ rule, value }) => <li key={rule.key}><b>{rule.name}:</b> {value}</li>)}
-        </ul>
+        <p className="px-4 pt-3 text-xs text-gray-600 dark:text-gray-300">
+          These rules are provisional (awaiting business confirmation). Changes apply to this run only: AI Suggest uses them and the new layout keeps them, so the board checks it with the same rules.
+          After a run, <b>Compare &amp; rules</b> shows which rule limits balance efficiency.
+        </p>
+        <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          {RULE_FIELDS.map(({ field, label, hint }) => {
+            const err = derived.rulesValidation.errors[field];
+            const changed = field in state.ruleOverrides.text;
+            return (
+              <div key={field}>
+                <label className={ui.label} htmlFor={`rule-${field}`}>{label} {changed && <span className={ui.changedBadge}>Changed</span>}</label>
+                <input
+                  id={`rule-${field}`}
+                  inputMode="decimal"
+                  className={`${ui.input} ${err ? ui.inputError : ""}`}
+                  value={state.ruleOverrides.text[field] ?? defaultRuleText(field)}
+                  onChange={(e) => dispatch({ type: "setRuleText", field, text: e.target.value })}
+                  aria-invalid={!!err}
+                  aria-describedby={`rule-${field}-help`}
+                />
+                <p id={`rule-${field}-help`} className={err ? ui.fieldError : "mt-1 text-xs text-gray-500 dark:text-gray-400"}>{err ?? `${hint} Default ${defaultRuleText(field)}.`}</p>
+              </div>
+            );
+          })}
+          {FLAG_FIELDS.map(({ field, label, hint }) => {
+            const value = derived.rulesValidation.rules[field] ?? false;
+            const changed = field in state.ruleOverrides.flags;
+            return (
+              <div key={field} className="sm:col-span-2">
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#7367f0]" checked={value} onChange={(e) => dispatch({ type: "setRuleFlag", field, value: e.target.checked })} />
+                  <span><span className="font-medium">{label}</span> {changed && <span className={ui.changedBadge}>Changed</span>}<span className="block text-xs text-gray-500 dark:text-gray-400">{hint}</span></span>
+                </label>
+              </div>
+            );
+          })}
+        </div>
+        <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+          Assembly-chain part names: {derived.rules.assemblyPartNames.join(", ")} (fixed until the business confirms them).
+        </p>
       </section>
 
       <div>

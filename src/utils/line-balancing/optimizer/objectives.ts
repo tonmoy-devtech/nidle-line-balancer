@@ -9,6 +9,7 @@
 //     engine + constraints + minute rule); only feasible candidates are kept.
 import { evaluateLayout, type LayoutEvaluation } from "../layoutEvaluation.ts";
 import { minimumManpower } from "../lineBalancingCalculations.ts";
+import { nptFraction } from "../lineBalancingValidation.ts";
 import { EPSILON, PERCENT } from "../lineBalancingConstants.ts";
 import type { LayoutInput } from "../../../types/pre-production/lineBalancing.types.ts";
 import type {
@@ -568,7 +569,7 @@ function infeasible(objective: OptimizationObjective, reason: string, session?: 
   return {
     objective, label: OBJECTIVE_LABELS[objective], status: "infeasible", reason,
     plan: null, assignment: null, layout: null, evaluation: null,
-    optimality: { method: "—", provenOptimal: false, lowerBound: null, note: reason },
+    optimality: { method: "—", provenOptimal: false, outputUpperBound: null, manpowerLowerBound: null, note: reason },
     skillFit: null, machineUtilizationPct: null, explanations: [], decisions: [],
     stats: { evaluations: session?.evaluations ?? 0, movesAccepted: 0 },
   };
@@ -644,13 +645,21 @@ export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
     }
   }
   if (!improved) return infeasible(objective, "No feasible layout found.", session);
-  const lowerCycle = smv / n;
-  const bottleneck = improved.evaluation.metrics.kpis.bottleneckWorkload ?? Number.POSITIVE_INFINITY;
+  // The objective is PREDICTED output, so the badge is judged against a bound on predicted output.
+  const upper = predictedOutputUpperBound(session, n);
+  const predictedOut = improved.evaluation.metrics.kpis.predictedOutput;
+  const proven = upper !== null && predictedOut !== null && predictedOut >= upper - TARGET_TOLERANCE;
   return finish(session, objective, improved, decisions, {
     method: "Estimated: RPW station construction + binary search on cycle + greedy merging + exact bottleneck operator assignment + best-improvement local search (incl. regrouping stations among operators).",
-    provenOptimal: Math.abs(bottleneck - lowerCycle) <= EPSILON,
-    lowerBound: (n * 60) / smv,
-    note: `Standard-pace output can never exceed ${((n * 60) / smv).toFixed(2)} pcs/hr with ${n} operators (potential output). Not proven optimal unless it reaches that bound.`,
+    provenOptimal: proven,
+    outputUpperBound: upper,
+    manpowerLowerBound: null,
+    note: upper === null
+      ? "No predicted-output bound: an operation has no qualified, present operator. Not proven optimal."
+      : `Predicted output ${predictedOut === null ? "—" : predictedOut.toFixed(2)} pcs/hr; it can never exceed ${upper.toFixed(2)} pcs/hr with ${n} operators ` +
+        `(every operation at its fastest qualified operator, after NPT). ` +
+        (proven ? "It reaches that bound: proven optimal." : "Not proven optimal unless it reaches that bound.") +
+        ` Standard-pace potential output: ${((n * 60) / smv).toFixed(2)} pcs/hr (reference).`,
   }, accepted);
 }
 
@@ -676,8 +685,27 @@ export function meetsTargetOutput(evaluation: LayoutEvaluation, target: number):
  * predicted output when operators exceed that; it is reported for reference.)
  */
 export function predictedManpowerLowerBound(session: OptimizerSession, target: number): number | null {
-  const nptPct = session.input.settings.expectedNptPct;
-  const npt = nptPct >= 0 && nptPct < PERCENT ? nptPct / PERCENT : 0;
+  const npt = nptFraction(session.input.settings.expectedNptPct);
+  const work = predictedWorkContent(session);
+  if (work === null) return null;
+  return Math.ceil((target * work) / (60 * (1 - npt)) - EPSILON);
+}
+
+/**
+ * Valid upper bound on PREDICTED output with N operators (the Max Output
+ * objective). By the same argument as predictedManpowerLowerBound, output ×
+ * Σ (SMV_i ÷ p_max(i)) ≤ 60 × N minutes, and predicted output carries (1 − NPT):
+ *   predicted ≤ 60 × N × (1 − NPT) ÷ Σ (SMV_i ÷ p_max(i)).
+ * Null when some operation has no qualified, present operator.
+ */
+export function predictedOutputUpperBound(session: OptimizerSession, operators: number): number | null {
+  const work = predictedWorkContent(session);
+  if (work === null || !(work > 0)) return null;
+  return (60 * operators * (1 - nptFraction(session.input.settings.expectedNptPct))) / work;
+}
+
+/** Σ SMV_i ÷ p_max(i): minutes per piece if every operation ran at its fastest qualified, present operator. */
+function predictedWorkContent(session: OptimizerSession): number | null {
   let work = 0;
   for (const task of session.graph.tasks.values()) {
     const unit = [0];
@@ -690,7 +718,7 @@ export function predictedManpowerLowerBound(session: OptimizerSession, target: n
     if (!(best > 0)) return null;
     work += task.smv / best;
   }
-  return Math.ceil((target * work) / (60 * (1 - npt)) - EPSILON);
+  return work;
 }
 
 /** Minimum Manpower whose PREDICTED output meets the target (approved decision). */
@@ -707,8 +735,7 @@ export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlt
   const lb = predictedManpowerLowerBound(session, target);
   const f5 = minimumManpower(session.graph.styleSmv, target, effPct);
   if (lb === null) return infeasible(objective, `Target ${target.toFixed(2)} pcs/hr is not achievable: at least one operation has no qualified, present operator.`, session);
-  const nptPct = input.settings.expectedNptPct;
-  const npt = nptPct >= 0 && nptPct < PERCENT ? nptPct / PERCENT : 0;
+  const npt = nptFraction(input.settings.expectedNptPct);
   // Standard-pace cycle that would give the target at 100 % performance after NPT.
   const cycle = (60 * (1 - npt)) / target;
 
@@ -774,7 +801,8 @@ export function optimizeMinManpower(input: OptimizerInput, reference?: LayoutAlt
   return finish(session, objective, best, decisions, {
     method: `Estimated: ${method}.`,
     provenOptimal: proven,
-    lowerBound: lb,
+    outputUpperBound: null,
+    manpowerLowerBound: lb,
     note: `Predicted output ${predictedOut.toFixed(2)} ≥ target ${target.toFixed(2)} pcs/hr. ` +
       (proven ? `Uses ${used} operators = predicted-output lower bound (${lb}): proven minimum.`
         : `Uses ${used} operators; predicted-output lower bound is ${lb} (gap ${used - lb}). Not proven minimal.`) +
@@ -793,7 +821,7 @@ export function optimizeBestSkillFit(input: OptimizerInput, reference: LayoutAlt
   const refOutput = reference.evaluation.metrics.kpis.predictedOutput ?? 0;
   const loss = session.rules.bestFitAllowedOutputLoss;
   const floor = (1 - loss) * refOutput;
-  const npt = input.settings.expectedNptPct / PERCENT;
+  const npt = nptFraction(input.settings.expectedNptPct);
   const cycleBound = floor > 0 ? (60 * (1 - npt)) / floor : Number.POSITIVE_INFINITY;
 
   const refCandidate = realize(session, reference.plan, bottleneckAssignment(session.ctx, reference.plan));
@@ -817,7 +845,8 @@ export function optimizeBestSkillFit(input: OptimizerInput, reference: LayoutAlt
   return finish(session, objective, chosen, [...reference.decisions], {
     method: "Exact maximin operator assignment (largest smallest skill margin) on the Maximum Output station plan, under a predicted-output floor.",
     provenOptimal: false,
-    lowerBound: null,
+    outputUpperBound: null,
+    manpowerLowerBound: null,
     note: `${note} The assignment is exact for this station plan; the station plan itself is estimated.`,
   }, 0);
 }

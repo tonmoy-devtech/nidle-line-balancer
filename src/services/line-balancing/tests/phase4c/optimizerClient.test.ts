@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { OptimizerClient, resultFreshness, type WorkerLike } from "../../optimizerClient.ts";
-import type { WorkerRequest, WorkerResponse } from "../../../../types/pre-production/optimizerWorker.types.ts";
+import type { OptimizerJobResult, WorkerRequest, WorkerResponse } from "../../../../types/pre-production/optimizerWorker.types.ts";
 import type { OptimizerInput } from "../../../../types/pre-production/lineBalancingOptimizer.types.ts";
 
 class FakeWorker implements WorkerLike {
@@ -31,7 +31,7 @@ function harness() {
 }
 
 const input = { ob: [] } as unknown as OptimizerInput;
-const result = { alternatives: [], comparison: [] };
+const result: OptimizerJobResult = { alternatives: [], comparison: [], ruleSensitivity: { baseline: { balanceEfficiencyPct: null, predictedOutput: null }, relaxations: [], limiting: null } };
 
 describe("Phase 4c — C optimizer client", () => {
   it("C1: run → progress → result", () => {

@@ -9,6 +9,9 @@ import type { LayoutEvaluation } from "./layoutEvaluation.ts";
 import type { KpiKey } from "./kpiFormat.ts";
 import type { ControlStatus, LayoutSettings } from "../../types/pre-production/lineBalancing.types.ts";
 import type { LayoutDocument } from "../../types/pre-production/lineBalancingUi.types.ts";
+import type { OptimizerInput } from "../../types/pre-production/lineBalancingOptimizer.types.ts";
+import { applyInputChanges, type WhatIfChange } from "./optimizer/whatIf.ts";
+import { optimizerInputFromDocument } from "./board/savedSuggest.ts";
 
 export interface Bar {
   key: string;
@@ -141,4 +144,59 @@ export function settingsWhatIf(doc: Pick<LayoutDocument, "layout" | "rules" | "c
     feasibleAfter: after.feasible,
     warningsAfter: after.metrics.warnings.filter((w) => w.severity !== "info").length + after.constraints.warnings.length,
   };
+}
+
+// ─── Resource what-if (engine 1.1.0): absent operators, machine counts ──────
+// The optimizer's what-if (optimizer/whatIf.ts) brought to the analytics page.
+// The current layout is re-EVALUATED with the change (it is never repaired),
+// and the optimizer input with the change is returned so the page can
+// re-OPTIMISE in the worker. Nothing is saved.
+
+export interface ResourceChange {
+  /** Operators to mark absent (ids). */
+  absent: readonly string[];
+  /** Machine type → new count on the line. */
+  machines: Readonly<Record<string, number>>;
+}
+
+export type ResourceWhatIf =
+  | {
+      ok: true;
+      changes: WhatIfChange[];
+      /** Optimizer input with the change applied (from the document's own snapshot). */
+      input: OptimizerInput;
+      /** The current layout evaluated with the change. */
+      currentAfter: LayoutEvaluation;
+      /** What the change does to the current layout, in words. */
+      explanation: string[];
+    }
+  | { ok: false; reason: string };
+
+export function resourceWhatIf(doc: Pick<LayoutDocument, "layout" | "rules" | "context" | "manualSmvReviews">, change: ResourceChange): ResourceWhatIf {
+  const base = optimizerInputFromDocument(doc);
+  if (!base) return { ok: false, reason: "This layout's stored data has no machine inventory (for example an imported layout), so a re-optimisation cannot know which machines exist." };
+  const changes: WhatIfChange[] = [
+    ...change.absent.map((operatorId) => ({ kind: "operatorAbsent" as const, operatorId })),
+    ...Object.entries(change.machines).map(([mcType, count]) => ({ kind: "machineCount" as const, mcType, count })),
+  ];
+  const input = applyInputChanges(base, changes);
+  const absent = new Set(change.absent);
+  const operators = doc.context.operators.map((o) => (absent.has(o.id) ? { ...o, present: false } : o));
+  const machineInventory = doc.context.machineInventory === null ? null : { ...doc.context.machineInventory, ...change.machines };
+  const currentAfter = evaluateDocument({
+    rules: doc.rules,
+    context: { ...doc.context, operators, machineInventory },
+    layout: { ...doc.layout, availableOperatorIds: operators.filter((o) => o.present).map((o) => o.id) },
+  });
+  const names = new Map(doc.context.operators.map((o) => [o.id, o.name]));
+  const explanation: string[] = [];
+  for (const id of change.absent) {
+    const ws = doc.layout.workstations.filter((w) => w.operator.trim() === id).map((w) => `WS${w.no}`);
+    explanation.push(`${names.get(id) ?? id} (${id}) absent${ws.length ? `: ${ws.join(", ")} lose their operator.` : ": not used in this layout."}`);
+  }
+  for (const [mc, count] of Object.entries(change.machines)) {
+    const used = currentAfter.constraints.machinesUsed[mc] ?? 0;
+    explanation.push(`${mc} machines: ${doc.context.machineInventory?.[mc] ?? 0} → ${count}${used > count ? ` (this layout uses ${used}).` : "."}`);
+  }
+  return { ok: true, changes, input, currentAfter, explanation };
 }

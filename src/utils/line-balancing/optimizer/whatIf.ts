@@ -91,7 +91,7 @@ function manualAlternative(base: LayoutAlternative, input: OptimizerInput, layou
     skillFit: skillFitSummary(input, rules, layout, evaluation),
     machineUtilizationPct: machineUtilizationPct(input, evaluation),
     explanations: [],
-    optimality: { method: "Manual edit — re-evaluated, not re-optimised.", provenOptimal: false, lowerBound: null, note: "" },
+    optimality: { method: "Manual edit — re-evaluated, not re-optimised.", provenOptimal: false, outputUpperBound: null, manpowerLowerBound: null, note: "" },
   };
 }
 
