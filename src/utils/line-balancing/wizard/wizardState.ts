@@ -3,13 +3,22 @@
 // validated with the engine's own validators; nothing is corrected or rounded.
 // Spec: docs/phase-4/phase-4c-scope.md §5, §10; D8, D9, D10.
 import { optimizerInputForStyle } from "../optimizer/optimizerInput.ts";
-import { resolveRules } from "../optimizer/provisionalRules.ts";
 import { buildPrecedenceGraph, type PrecedenceGraph } from "../precedence.ts";
 import { WarningCollector } from "../lineBalancingValidation.ts";
-import { checkSettingField, type SettingField } from "../fieldParsing.ts";
+import { checkSettingField, SETTING_FIELDS, type SettingField } from "../fieldParsing.ts";
 import { DEFAULT_SETTINGS } from "../lineBalancingConstants.ts";
 import { canonicalJson } from "../../../services/line-balancing/storage/canonicalJson.ts";
 import { applyResourceOverrides, type ResourceOverrides } from "./resourceOverrides.ts";
+import {
+  emptyRuleOverrides,
+  resolveRuleOverrides,
+  setRuleFlag,
+  setRuleText,
+  type FlagRuleField,
+  type NumericRuleField,
+  type RuleOverrides,
+  type RulesValidation,
+} from "./ruleOverrides.ts";
 import type { EngineWarning, LayoutSettings } from "../../../types/pre-production/lineBalancing.types.ts";
 import type { LineBalancingDataset } from "../../../types/pre-production/lineBalancingData.types.ts";
 import type { OptimizerInput, ProvisionalRules } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
@@ -18,7 +27,7 @@ export type WizardStep = 0 | 1 | 2 | 3;
 export const WIZARD_STEPS = ["Style & line", "Operations", "Resources", "Start"] as const;
 
 export type { SettingField };
-export const SETTING_FIELDS: readonly SettingField[] = ["plannedMP", "targetOutputPerHour", "targetEfficiencyPct", "balanceTolerancePct", "expectedNptPct"];
+export { SETTING_FIELDS };
 
 export interface WizardState {
   step: WizardStep;
@@ -31,6 +40,8 @@ export interface WizardState {
   overrides: ResourceOverrides;
   /** Machine counts exactly as typed (validated separately). */
   machineText: Record<string, string>;
+  /** Per-run provisional rule changes (engine 1.1.0); empty = defaults. */
+  ruleOverrides: RuleOverrides;
 }
 
 const asText = (n: number | null) => (n === null ? "" : String(n));
@@ -51,6 +62,7 @@ export function initialWizardState(): WizardState {
     },
     overrides: { attendance: {}, machines: {} },
     machineText: {},
+    ruleOverrides: emptyRuleOverrides(),
   };
 }
 
@@ -62,6 +74,9 @@ export type WizardAction =
   | { type: "setSetting"; field: SettingField; text: string }
   | { type: "setAttendance"; operatorId: string; present: boolean; masterPresent: boolean }
   | { type: "setMachineCount"; mcType: string; text: string; masterCount: number }
+  | { type: "setRuleText"; field: NumericRuleField; text: string }
+  | { type: "setRuleFlag"; field: FlagRuleField; value: boolean }
+  | { type: "resetRules" }
   | { type: "reset" };
 
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
@@ -97,6 +112,12 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       }
       return { ...state, machineText, overrides: { ...state.overrides, machines } };
     }
+    case "setRuleText":
+      return { ...state, ruleOverrides: setRuleText(state.ruleOverrides, action.field, action.text) };
+    case "setRuleFlag":
+      return { ...state, ruleOverrides: setRuleFlag(state.ruleOverrides, action.field, action.value) };
+    case "resetRules":
+      return { ...state, ruleOverrides: emptyRuleOverrides() };
     case "reset":
       return initialWizardState();
   }
@@ -173,6 +194,8 @@ export interface WizardDerived {
   /** §7.5: canonical JSON of `input`. */
   inputKey: string | null;
   rules: ProvisionalRules;
+  /** Per-run rule validation (errors block AI Suggest and Start). */
+  rulesValidation: RulesValidation;
   precedence: { graph: PrecedenceGraph; warnings: EngineWarning[]; errors: EngineWarning[] } | null;
   /** Why AI Suggest cannot run (empty = it can). */
   suggestBlockers: string[];
@@ -181,7 +204,9 @@ export interface WizardDerived {
 export function deriveWizard(dataset: LineBalancingDataset, state: WizardState): WizardDerived {
   const settingsValidation = validateSettings(state.settings);
   const mErrors = machineErrors(state);
-  const rules = resolveRules(undefined);
+  const rulesValidation = resolveRuleOverrides(state.ruleOverrides ?? emptyRuleOverrides());
+  const rules = rulesValidation.rules;
+  const ruleErrors = Object.keys(rulesValidation.errors).length > 0;
   const style = dataset.styles.find((s) => s.id === state.styleId) ?? null;
   let precedence: WizardDerived["precedence"] = null;
   if (style) {
@@ -190,13 +215,16 @@ export function deriveWizard(dataset: LineBalancingDataset, state: WizardState):
     precedence = { graph, warnings: collector.items, errors: collector.items.filter((w) => w.severity === "error") };
   }
   const master = settingsValidation.settings ? masterInput(dataset, state, settingsValidation.settings) : null;
-  const input = master && Object.keys(mErrors).length === 0 ? applyResourceOverrides(master, state.overrides) : null;
+  // Rules are attached only when changed: with the defaults the input (and its key) is unchanged.
+  const resources = master && Object.keys(mErrors).length === 0 && !ruleErrors ? applyResourceOverrides(master, state.overrides) : null;
+  const input = resources && rulesValidation.changed ? { ...resources, rules: structuredClone(rules) } : resources;
 
   const blockers: string[] = [];
   if (!state.styleId) blockers.push("Choose a style (step 1).");
   if (!state.lineId) blockers.push("Choose a line (step 1).");
   if (Object.keys(settingsValidation.errors).length > 0) blockers.push("Correct the settings in step 3.");
   if (Object.keys(mErrors).length > 0) blockers.push("Correct the machine counts in step 3.");
+  if (ruleErrors) blockers.push("Correct the rules in step 3 (Rules used).");
   if (precedence && precedence.errors.length > 0) blockers.push(`The operations have precedence errors (step 2): ${precedence.errors.map((e) => e.message).join(" ")}`);
 
   return {
@@ -206,6 +234,7 @@ export function deriveWizard(dataset: LineBalancingDataset, state: WizardState):
     input,
     inputKey: input ? canonicalJson(input) : null,
     rules,
+    rulesValidation,
     precedence,
     suggestBlockers: blockers,
   };

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LINE_BALANCING_DATASET as D } from "../../../../static-data/line-balancing/index.ts";
 import { optimizerInputForStyle } from "../../optimizer/optimizerInput.ts";
-import { optimizeMaxOutput, optimizeMinManpower } from "../../optimizer/objectives.ts";
+import { optimizeMinManpower } from "../../optimizer/objectives.ts";
 import { runOptimizerJob } from "../../optimizer/optimizerJob.ts";
 import { evaluateLayout } from "../../layoutEvaluation.ts";
 import { evaluateDocument } from "../../evaluationContext.ts";
@@ -194,8 +194,8 @@ describe("Phase 4c — M manual start", () => {
 describe("Phase 4c — P presentation and D10 derived target", () => {
   it("P1: optimality labels come only from objective × provenOptimal × status", () => {
     const alt = (objective: LayoutAlternative["objective"], provenOptimal: boolean, status: "ok" | "infeasible" = "ok") =>
-      ({ objective, status, optimality: { method: "", provenOptimal, lowerBound: 1, note: "" } });
-    assert.deepEqual(optimalityLabel(alt("maxOutput", true)), { text: "Proven optimal output", tone: "proven" });
+      ({ objective, status, optimality: { method: "", provenOptimal, outputUpperBound: null, manpowerLowerBound: 1, note: "" } });
+    assert.deepEqual(optimalityLabel(alt("maxOutput", true)), { text: "Proven optimal predicted output", tone: "proven" });
     assert.deepEqual(optimalityLabel(alt("maxOutput", false)), { text: "Estimated, not proven optimal", tone: "heuristic" });
     assert.deepEqual(optimalityLabel(alt("minManpower", true)), { text: "Proven minimum", tone: "proven" });
     assert.deepEqual(optimalityLabel(alt("minManpower", false)), { text: "Estimated, not proven minimal", tone: "heuristic" });
@@ -203,29 +203,29 @@ describe("Phase 4c — P presentation and D10 derived target", () => {
     assert.deepEqual(optimalityLabel(alt("maxOutput", true, "infeasible")), { text: "No feasible result", tone: "none" });
   });
 
-  it("D10: empty target → Min Manpower targets Max Output's predicted output, shown as derived", () => {
+  it("D10 (simplification Phase 3): empty target → Minimum Manpower is not run; the other two still are", () => {
     const s = apply(ready(), { type: "setSetting", field: "targetOutputPerHour", text: "" });
     const input = deriveWizard(D, s).input!;
     const job = runOptimizerJob(input);
-    const maxOutput = optimizeMaxOutput(input);
-    assert.deepStrictEqual(job.alternatives[1], optimizeMinManpower(input, maxOutput));
-    const target = minManpowerTarget(input, job.alternatives);
-    const predicted = job.alternatives[0]!.evaluation!.metrics.kpis.predictedOutput!;
-    assert.deepEqual(target, { kind: "derived", value: predicted });
-    // The engine really worked to that value: its note states it.
-    assert.ok(job.alternatives[1]!.optimality.note.includes(`target ${predicted.toFixed(2)}`) || job.alternatives[1]!.status === "infeasible");
+    assert.deepStrictEqual(job.alternatives[1], optimizeMinManpower(input));
+    assert.equal(job.alternatives[1]!.status, "notRun");
+    assert.deepEqual(optimalityLabel(job.alternatives[1]!), { text: "Not run: no target output", tone: "none" });
+    assert.deepEqual(minManpowerTarget(input), { kind: "none" });
+    assert.equal(job.alternatives[0]!.objective, "maxOutput");
+    assert.equal(job.alternatives[2]!.objective, "bestSkillFit");
+    assert.ok(job.comparison.every((row) => row.values.minManpower === null), "a not-run alternative has no values to compare");
   });
 
   it("D10: a typed target is reported as entered", () => {
     const input = deriveWizard(D, ready()).input!;
-    assert.deepEqual(minManpowerTarget(input, runOptimizerJob(input).alternatives), { kind: "entered", value: 100 });
+    assert.deepEqual(minManpowerTarget(input), { kind: "entered", value: 100 });
   });
 
-  it("D10: no target and an infeasible Max Output → no derived target", () => {
+  it("D10: Minimum Manpower never borrows Maximum Output's predicted output as its target", () => {
     const input = deriveWizard(D, ready()).input!;
     const noTarget = { ...input, settings: { ...input.settings, targetOutputPerHour: null } };
-    const alts = runOptimizerJob(noTarget).alternatives.map((a, i) => (i === 0 ? { ...a, status: "infeasible" as const, evaluation: null } : a));
-    assert.deepEqual(minManpowerTarget(noTarget, alts), { kind: "none" });
+    assert.deepEqual(minManpowerTarget(noTarget), { kind: "none" });
+    assert.equal(optimizeMinManpower(noTarget).status, "notRun");
   });
 
   it("P2: explanation grouping keeps each explanation exactly once, in order", () => {

@@ -37,6 +37,13 @@ export const PROVISIONAL_RULE_CATALOG: readonly RuleDescription[] = [
     format: (r) => `${pct(r.minSkillPerformance)} of standard`,
   },
   {
+    key: "allowMissingSkill",
+    name: "Operator without a skill record",
+    meaning: "An operator with no skill record for a station's machine. One rule for manual layouts and AI Suggest: either an error everywhere or allowed everywhere.",
+    source: "Phase 2 assumption 5",
+    format: (r) => (r.allowMissingSkill ? "Allowed" : "Not allowed (error)"),
+  },
+  {
     key: "maxOperationsPerWorkstation",
     name: "Maximum operations per workstation",
     meaning: "Assigned and support operations counted together.",
@@ -56,25 +63,6 @@ export const PROVISIONAL_RULE_CATALOG: readonly RuleDescription[] = [
     meaning: "Best Skill Fit may lower predicted output by at most this share versus Maximum Output, in exchange for safer operators.",
     source: "Phase 3",
     format: (r) => pct(r.bestFitAllowedOutputLoss),
-  },
-];
-
-/** Provisional assumptions that are built into the method rather than configurable. */
-export const FIXED_PROVISIONAL_ASSUMPTIONS: readonly { name: string; meaning: string; source: string }[] = [
-  {
-    name: "Cautious precedence inference",
-    meaning: "An assembly operation waits for every feeder part not yet joined. Where that is too strict, a typed dependency (Dep) overrides it.",
-    source: "Phase 2 assumption 2",
-  },
-  {
-    name: "Line flows in workstation order",
-    meaning: "WS1 to the last WS: a predecessor must start on the same or an earlier workstation.",
-    source: "Phase 2 assumption 3",
-  },
-  {
-    name: "Machine utilisation KPI",
-    meaning: "Machine busy time per piece ÷ (machine stations × bottleneck). A new Phase 3 KPI, not an approved NIDLE formula.",
-    source: "Phase 3",
   },
 ];
 

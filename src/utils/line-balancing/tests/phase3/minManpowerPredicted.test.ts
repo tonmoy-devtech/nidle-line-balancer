@@ -42,12 +42,12 @@ describe("Trouser regression — planned 102, predicted 87.9, target 100", () =>
     const kk = a.evaluation?.metrics.kpis;
     assert.ok((kk?.predictedOutput ?? 0) >= 100, `predicted ${kk?.predictedOutput}`);
     assert.equal(a.evaluation && meetsTargetOutput(a.evaluation, 100), true);
-    assert.ok((kk?.layoutMP ?? 0) >= (a.optimality.lowerBound ?? Infinity));
+    assert.ok((kk?.layoutMP ?? 0) >= (a.optimality.manpowerLowerBound ?? Infinity));
   });
   it("never claims a proven minimum above the lower bound", () => {
     const a = optimizeMinManpower(trouser(100));
     const used = a.evaluation?.metrics.kpis.layoutMP ?? 0;
-    assert.equal(a.optimality.provenOptimal, used === a.optimality.lowerBound);
+    assert.equal(a.optimality.provenOptimal, used === a.optimality.manpowerLowerBound);
     if (!a.optimality.provenOptimal) assert.match(a.optimality.note, /\(gap \d+\)\. Not proven minimal/);
   });
 });
@@ -91,7 +91,7 @@ describe("Predicted-output lower bound", () => {
       const input = optimizerInputForStyle(D, style.id, "L01", { ...settings(100), plannedMP: style.ob.length });
       const a = optimizeMinManpower(input);
       if (a.status !== "ok") continue;
-      assert.ok((a.evaluation?.metrics.kpis.layoutMP ?? 0) >= (a.optimality.lowerBound ?? Infinity), style.item);
+      assert.ok((a.evaluation?.metrics.kpis.layoutMP ?? 0) >= (a.optimality.manpowerLowerBound ?? Infinity), style.item);
       assert.ok((a.evaluation?.metrics.kpis.predictedOutput ?? 0) >= 100 - 1e-9, style.item);
     }
   });

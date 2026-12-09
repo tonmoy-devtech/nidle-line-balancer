@@ -2,7 +2,7 @@
 // "never return an infeasible layout" guarantee on impossible inputs.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { optimizeBestSkillFit, optimizeMaxOutput, optimizeMinManpower, generateAlternatives } from "../../optimizer/objectives.ts";
+import { optimizeBestSkillFit, optimizeMaxOutput, optimizeMinManpower, generateAlternatives, MIN_MANPOWER_NEEDS_TARGET } from "../../optimizer/objectives.ts";
 import { compareAlternatives } from "../../optimizer/layoutComparison.ts";
 import { evaluateLayout } from "../../layoutEvaluation.ts";
 import { constraintContextFor } from "../../optimizer/layoutMaterializer.ts";
@@ -28,9 +28,10 @@ describe("Maximum Production Output — toy (docs/phase-3 §4.1)", () => {
     assertClose(k.balanceEfficiencyPct, 75);
     assert.deepEqual(a.layout?.mergeConfigs?.map((m) => m.wsIds), [[4, 7]]);
   });
-  it("does not claim optimality (150 < bound 200) and reports the bound", () => {
+  it("does not claim optimality (predicted 150 < predicted-output bound 200) and reports the bound", () => {
     assert.equal(a.optimality.provenOptimal, false);
-    assertClose(a.optimality.lowerBound, 200);
+    assertClose(a.optimality.outputUpperBound, 200);
+    assert.equal(a.optimality.manpowerLowerBound, null);
   });
   it("is feasible when re-checked independently with evaluateLayout", () => {
     assert.ok(a.layout);
@@ -50,7 +51,7 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
     const k = kpis(a);
     assert.equal(k.layoutMP, 4);
     assertClose(k.predictedOutput, 60 / 0.55);
-    assert.equal(a.optimality.lowerBound, 3);
+    assert.equal(a.optimality.manpowerLowerBound, 3);
     assert.equal(a.optimality.provenOptimal, false);
     assert.match(a.optimality.note, /gap 1/);
   });
@@ -59,14 +60,14 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
     const k = kpis(a);
     assert.equal(k.layoutMP, 4);
     assertClose(k.predictedOutput, 120);
-    assert.equal(a.optimality.lowerBound, 4);
+    assert.equal(a.optimality.manpowerLowerBound, 4);
     assert.equal(a.optimality.provenOptimal, true);
   });
   it("target 150 → 6 operators, lower bound ⌈4.5⌉ = 5 → gap 1", () => {
     const a = optimizeMinManpower(withTarget(150));
     assert.equal(kpis(a).layoutMP, 6);
     assertClose(kpis(a).predictedOutput, 150);
-    assert.equal(a.optimality.lowerBound, 5);
+    assert.equal(a.optimality.manpowerLowerBound, 5);
     assert.equal(a.optimality.provenOptimal, false);
   });
   it("the note always states predicted ≥ target and shows F5 only as a reference", () => {
@@ -74,9 +75,17 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
     assert.match(a.optimality.note, /Predicted output 120\.00 ≥ target 120\.00/);
     assert.match(a.optimality.note, /Minimum MP at 85 % efficiency = 5 \(reference only/, "F5 says 5, yet 4 operators provably suffice");
   });
-  it("without a target it needs the Max Output reference", () => {
-    assert.equal(optimizeMinManpower(toyInput(6)).status, "infeasible");
-    assert.equal(optimizeMinManpower(toyInput(6), optimizeMaxOutput(toyInput(6))).status, "ok");
+  it("without a required target output it is not run (no layout, no evaluation work, clear reason)", () => {
+    const a = optimizeMinManpower(toyInput(6));
+    assert.equal(a.status, "notRun");
+    assert.equal(a.layout, null);
+    assert.equal(a.evaluation, null);
+    assert.equal(a.stats.evaluations, 0);
+    assert.equal(a.reason, MIN_MANPOWER_NEEDS_TARGET);
+  });
+  it("a target of 0 or less is infeasible, not silently replaced", () => {
+    const a = optimizeMinManpower(toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: 0 } }));
+    assert.equal(a.status, "infeasible");
   });
 });
 
@@ -148,9 +157,10 @@ describe("Comparison table", () => {
   const alts = generateAlternatives(input);
   const table = compareAlternatives(alts);
   it("has the required rows and takes every value from the engine", () => {
-    for (const key of ["manpower", "workstations", "styleSmv", "targetCycle", "predictedBottleneck", "predictedOutput", "balanceEfficiency", "balanceLoss", "lineEfficiency", "machineUtilization", "warnings", "minSkillMargin"]) {
+    for (const key of ["manpower", "workstations", "bottleneck", "predictedBottleneck", "predictedOutput", "balanceEfficiency", "balanceLoss", "lineEfficiency", "machineUtilization", "warnings", "minSkillMargin"]) {
       assert.ok(table.some((r) => r.key === key), key);
     }
+    assert.ok(!table.some((r) => r.key === "styleSmv" || r.key === "targetCycle"), "identical / internal rows are not compared");
     const mp = table.find((r) => r.key === "manpower");
     assert.equal(mp?.values.maxOutput, alts[0]?.evaluation?.metrics.kpis.layoutMP);
     assert.equal(mp?.values.minManpower, 4);

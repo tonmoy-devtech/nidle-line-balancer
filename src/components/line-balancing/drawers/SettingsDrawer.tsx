@@ -4,17 +4,20 @@ import Drawer from "./Drawer.tsx";
 import NumberField from "../board/NumberField.tsx";
 import { useBoard } from "../board/BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
-import { checkSettingField, type SettingField } from "../../../utils/line-balancing/fieldParsing.ts";
+import { checkSettingField, SETTING_FIELD_DEFS, type SettingField } from "../../../utils/line-balancing/fieldParsing.ts";
 import * as ui from "../../common/uiClasses.ts";
+import { MAX_EXPECTED_NPT_PCT } from "../../../utils/line-balancing/lineBalancingConstants.ts";
 import type { LayoutSettings, SupportMode } from "../../../types/pre-production/lineBalancing.types.ts";
 
-const FIELDS: { field: SettingField; label: string; unit: string; help: string }[] = [
-  { field: "plannedMP", label: "Planned MP", unit: "persons", help: "Sets CL, UCL/LCL and R.MAN. A whole number; never rounded." },
-  { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr", help: "Optional (empty = none). Used by takt time and Minimum MP." },
-  { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%", help: "More than 0 and at most 100." },
-  { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%", help: "Sets UCL / LCL. At least 0 and below 100." },
-  { field: "expectedNptPct", label: "Expected NPT", unit: "%", help: "Applied only to predicted output (Q4). 0 to 10 %." },
-];
+/** Help text for this drawer; order, labels and units come from SETTING_FIELD_DEFS. */
+const HELP: Record<SettingField, string> = {
+  plannedMP: "Sets CL, UCL/LCL and R.MAN. A whole number; never rounded.",
+  targetOutputPerHour: "Optional (empty = none). Used by takt time, Minimum MP and Minimum Manpower (not run without it).",
+  targetEfficiencyPct: "More than 0 and at most 100.",
+  balanceTolerancePct: "Sets UCL / LCL. At least 0 and below 100.",
+  expectedNptPct: `Applied only to predicted output (Q4). 0 to ${MAX_EXPECTED_NPT_PCT} %.`,
+};
+const FIELDS = SETTING_FIELD_DEFS.map((d) => ({ ...d, help: HELP[d.field] }));
 
 export default function SettingsDrawer() {
   const ed = useLayoutEditor();

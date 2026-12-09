@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { applyEdit, type LayoutEdit } from "../../layoutEdits.ts";
 import { initEditor, isDirty, layoutDocumentReducer, type EditorAction, type EditorState } from "../../layoutDocumentReducer.ts";
 import { evaluateDocument } from "../../evaluationContext.ts";
-import { boardBlocks, issueGroups, operationViews, outputNullReason, workstationViews } from "../../board/boardSelectors.ts";
+import { boardBlocks, issueGroups, operationViews, outputNullReason, predictedBottleneckSeqs, workstationViews } from "../../board/boardSelectors.ts";
 import { bulkMove, bulkUnassign, listEdits, parseWsList, planDrop, previewEdit } from "../../board/boardEdits.ts";
 import { allFeaturesDoc, deepFreeze, feasibleDoc, setup } from "../phase4b/phase4bFixtures.ts";
 import type { LayoutDocument } from "../../../../types/pre-production/lineBalancingUi.types.ts";
@@ -237,5 +237,45 @@ describe("Phase 4d — D3/D5 constraint-breaking moves are allowed and previewed
     const doc = feasibleDoc();
     const p = previewEdit(doc, evaluateDocument(doc), { kind: "moveOperation", seq: 9999, fromWsId: "x", toWsId: "y" });
     assert.equal(p.ok, false);
+  });
+});
+
+describe("Predicted bottleneck operations (KPI strip, simplification Phase 2)", () => {
+  it("are exactly the operations whose predicted workload equals the engine's predicted bottleneck", () => {
+    const e = evaluateDocument(feasibleDoc());
+    const b = e.metrics.kpis.predictedBottleneckWorkload;
+    assert.ok(b !== null);
+    const seqs = predictedBottleneckSeqs(e);
+    assert.ok(seqs.length > 0);
+    const max = Math.max(...e.metrics.operations.map((o) => o.predictedWorkload ?? -Infinity));
+    assert.equal(max, b, "the engine's predicted bottleneck is the largest predicted workload");
+    assert.deepEqual(seqs, e.metrics.operations.filter((o) => o.predictedWorkload === b).map((o) => o.seq));
+  });
+  it("is empty when the engine has no predicted bottleneck (an operation is unassigned)", () => {
+    const doc = feasibleDoc();
+    const ws = doc.layout.workstations[0]!;
+    const seq = ws.assignOps[0]!.seq;
+    const r = applyEdit(doc.layout, { kind: "unassignOperation", seq, wsId: ws.id });
+    assert.ok(r.ok);
+    const e = evaluateDocument({ ...doc, layout: (r as { layout: typeof doc.layout }).layout });
+    assert.equal(e.metrics.kpis.predictedBottleneckWorkload, null);
+    assert.deepEqual(predictedBottleneckSeqs(e), []);
+  });
+});
+
+describe("Balance notes are listed apart from warnings (simplification)", () => {
+  const e = evaluateDocument(feasibleDoc());
+  const g = issueGroups(e);
+  const all = [...e.metrics.warnings, ...e.constraints.warnings];
+  it("every OVER_UCL / UNDER_LCL finding is a balance note, and only those", () => {
+    const expected = all.filter((w) => w.code === "OVER_UCL" || w.code === "UNDER_LCL");
+    assert.ok(expected.length > 0, "the fixture has control-limit findings");
+    assert.deepEqual(g.balanceNotes, expected);
+    assert.ok(![...g.warnings, ...g.info].some((w) => w.code === "OVER_UCL" || w.code === "UNDER_LCL"));
+  });
+  it("nothing is lost and the engine severities are unchanged", () => {
+    const nonErrors = all.filter((w) => w.severity !== "error");
+    assert.equal(g.warnings.length + g.info.length + g.balanceNotes.length, nonErrors.length);
+    assert.ok(g.balanceNotes.every((w) => (w.code === "OVER_UCL" ? w.severity === "warning" : w.severity === "info")));
   });
 });

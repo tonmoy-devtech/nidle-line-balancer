@@ -40,7 +40,9 @@ export type EditEffect =
   | { kind: "manualSmvSectionEmptied"; wsId: string; section: SectionKind; value: number; previousSeqs: number[]; message: string }
   | { kind: "manualSmvSet"; wsId: string; section: SectionKind; previousValue: number | null; value: number; message: string }
   /** Phase 4d-5 (D14): an AI Suggest alternative replaced the workstations; logged as `suggestApplied`. */
-  | { kind: "suggestApplied"; objective: OptimizationObjective; label: string; message: string };
+  | { kind: "suggestApplied"; objective: OptimizationObjective; label: string; message: string }
+  /** Schema v3: an OB SMV edit; logged as `obSmvChanged` so the saved history shows it. */
+  | { kind: "obSmvChanged"; seq: number; previousValue: number; value: number; message: string };
 
 export type EditResult =
   | { ok: true; layout: LayoutInput; effects: EditEffect[] }
@@ -319,7 +321,10 @@ export function setOperationSmv(layout: LayoutInput, a: { seq: number; smv: numb
   const op = layout.ob.find((o) => o.seq === a.seq);
   if (!op) return err("UNKNOWN_OPERATION", `Operation ${a.seq} is not in the OB.`);
   if (op.smv === a.smv) return err("INVALID_ARGUMENT", `Operation ${a.seq} SMV is already ${a.smv}.`);
-  const effects: EditEffect[] = [{ kind: "note", message: `Operation ${a.seq} "${op.operation}" SMV changed from ${op.smv} to ${a.smv}. AI Suggest results computed before this change no longer apply.` }];
+  const effects: EditEffect[] = [
+    { kind: "obSmvChanged", seq: a.seq, previousValue: op.smv, value: a.smv, message: `Operation ${a.seq} "${op.operation}" OB SMV changed from ${op.smv} to ${a.smv}.` },
+    { kind: "note", message: `Operation ${a.seq} "${op.operation}" SMV changed from ${op.smv} to ${a.smv}. AI Suggest results computed before this change no longer apply.` },
+  ];
   for (const ws of [...layout.workstations].sort((x, y) => x.no - y.no)) {
     for (const section of ["assign", "support"] as const) {
       const refs = refsOf(ws, section);

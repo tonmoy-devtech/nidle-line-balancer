@@ -138,8 +138,13 @@ describe("Constraints — operator training and skill", () => {
     const edge = context({ machineSkills: [...(context().machineSkills ?? []).filter((s) => s.operatorId !== "C"), { operatorId: "C", mcType: "SNLS", performance: 0.7 }] });
     assert.ok(!has(validLayout(), "SKILL_BELOW_THRESHOLD", edge));
   });
-  it("missing skill data is info only (not an error)", () => {
+  it("missing skill data is an error by default (the same rule AI Suggest applies)", () => {
     const report = validateLayoutConstraints(validLayout(), context({ machineSkills: [] }));
+    assert.ok(report.warnings.some((w) => w.code === "MISSING_SKILL_DATA" && w.severity === "error"));
+    assert.ok(report.errorCount > 0);
+  });
+  it("missing skill data is info only when the rules allow it", () => {
+    const report = validateLayoutConstraints(validLayout(), context({ machineSkills: [], limits: { allowMissingSkill: true } }));
     assert.ok(report.warnings.some((w) => w.code === "MISSING_SKILL_DATA" && w.severity === "info"));
     assert.equal(report.errorCount, 0);
   });

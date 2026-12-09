@@ -130,11 +130,12 @@ describe("Business rule Q4 — Expected NPT %", () => {
     return computeLayoutMetrics(layout);
   };
   it("default is 0 %", () => assert.equal(DEFAULT_SETTINGS.expectedNptPct, 0));
-  it("accepted range 0 ≤ NPT < 100: 0 and 99.9 accepted", () => {
+  it("accepted range 0 ≤ NPT ≤ 10 (the same range as the settings inputs): 0 and 10 accepted", () => {
     assert.ok(!hasWarning(withNpt(0).warnings, "INVALID_NPT"));
-    assertClose(withNpt(99.9).kpis.predictedOutput, 200 * 0.001);
+    assert.ok(!hasWarning(withNpt(10).warnings, "INVALID_NPT"));
+    assertClose(withNpt(10).kpis.predictedOutput, 200 * 0.9);
   });
-  for (const bad of [100, -0.1, Number.NaN, Number.POSITIVE_INFINITY]) {
+  for (const bad of [10.01, 99.9, 100, -0.1, Number.NaN, Number.POSITIVE_INFINITY]) {
     it(`rejects ${bad} → warning and default 0 %`, () => {
       const m = withNpt(bad);
       assert.ok(hasWarning(m.warnings, "INVALID_NPT"));

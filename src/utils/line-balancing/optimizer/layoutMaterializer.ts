@@ -3,6 +3,7 @@
 // takes, so every KPI of a generated layout comes from computeLayoutMetrics.
 import { splitMergedAvailableMinutes } from "../workstationMerge.ts";
 import { DEFAULT_AV_FOR_PLAN, FREE_TYPES } from "./optimizerConstants.ts";
+import { DEFAULT_CONSTRAINT_LIMITS } from "../lineBalancingConstants.ts";
 import { trainedOperationsMap } from "../datasetAdapters.ts";
 import { normalizeMcType } from "../lineBalancingValidation.ts";
 import type { ConstraintContext } from "../layoutConstraints.ts";
@@ -69,6 +70,7 @@ export function constraintContextFor(input: OptimizerInput, rules: ProvisionalRu
       maxOperationsPerWorkstation: rules.maxOperationsPerWorkstation,
       maxPartsPerWorkstation: rules.maxPartsPerWorkstation,
       minSkillPerformance: rules.minSkillPerformance,
+      allowMissingSkill: rules.allowMissingSkill ?? DEFAULT_CONSTRAINT_LIMITS.allowMissingSkill,
     },
     assemblyPartNames: new Set(rules.assemblyPartNames),
   };

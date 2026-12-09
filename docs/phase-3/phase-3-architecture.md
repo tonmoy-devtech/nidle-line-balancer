@@ -23,7 +23,7 @@
 | `objectives.ts` | Max Output, Min Manpower, Best Skill Fit / Lowest Risk |
 | `layoutComparison.ts` | Side-by-side KPIs of the alternatives |
 | `explanations.ts` | Rule-based explanations; every number comes from the plan or the engine, otherwise it's marked "unquantified" |
-| `whatIf.ts` | Apply a scenario → re-optimise or re-evaluate → before/after delta with an explanation |
+| ~~`whatIf.ts`~~ | **Removed (simplification Phase 1, 2026-12-09):** no screen used it. Attendance and machine scenarios are set in the wizard (step 3); settings what-if is on the Analytics page. |
 
 ## 3. Algorithms
 
@@ -48,7 +48,7 @@ The members' available minutes are split by SMV, summing to 60. Merges are greed
 
 ### 3.3 Cycle search
 - **SALBP-2 (Max Output / Best Fit):** binary search for the smallest C whose stations, after merging, need ≤ N operators and fit the inventory. N = Planned MP, capped by the number of eligible present operators. It's a heuristic, because station counts are not strictly monotone in C. The search verifies the chosen C, then steps up if operator assignment fails.
-- **SALBP-1 (Min Manpower):** a target counts as met only when the engine's **predicted** output is ≥ the target (approved 2026-11-28; `meetsTargetOutput`).
+- **SALBP-1 (Min Manpower):** a target counts as met only when the engine's **predicted** output is ≥ the target (approved 2026-11-28; `meetsTargetOutput`). Since simplification Phase 3 (2026-12-09) it runs only with a typed target output; without one it returns status `notRun` instead of borrowing Maximum Output's predicted output.
   - First try: build at the standard cycle C = 60 × (1 − NPT) ÷ target, then merge.
   - Otherwise: run Max Output for N = predicted lower bound, +1, …, and stop at the first N that meets the target, or when extra operators are no longer used.
 
@@ -124,10 +124,10 @@ The trade-off is explicit: −37.5 pcs/hr in exchange for a much safer operator 
   - why that operator (eligible count, chosen performance and source, CT, and reasons others were rejected);
   - why a split, merge or support was used.
 - **Diagnosis:** bottleneck op and WS, ops over UCL, idle minutes, low margins.
-- **What-if:** operator absent or present, machine count change, target / planned MP / NPT change (re-optimise), moving an op or assigning an operator (re-evaluate only). Each returns before/after KPIs, deltas and explanation lines.
+- **What-if (removed in simplification Phase 1; the text below describes the Phase 3 module):** operator absent or present, machine count change, target / planned MP / NPT change (re-optimise), moving an op or assigning an operator (re-evaluate only). Each returns before/after KPIs, deltas and explanation lines.
 
 ## 7. Tests
-- **Unit:** RPW and graph; construction (fit, machine, limits, split, precedence, inventory); merging; matching (exact against brute force on small cases); support formula; materialiser (engine KPIs equal plan loads); each objective on the toy (the §4 numbers); explanations (numbers trace to metrics); what-if deltas.
+- **Unit:** RPW and graph; construction (fit, machine, limits, split, precedence, inventory); merging; matching (exact against brute force on small cases); support formula; materialiser (engine KPIs equal plan loads); each objective on the toy (the §4 numbers); explanations (numbers trace to metrics); what-if deltas (removed with the module).
 - **Integration:** 5 styles × 3 objectives → every returned layout is `feasible`; determinism; never infeasible under absence or inventory changes (returns `null` with a reason instead); Min Manpower ≥ F5 lower bound; Max Output ≥ the Phase 2 one-op-per-WS baseline at the same manpower.
 
 ## 8. Implementation notes and deviations (2026-11-28)
@@ -198,6 +198,6 @@ Line L01, target 100 pcs/hr, Eff 85 %, NPT 5 %, planned MP = number of operation
 ### 8.4 Known limitations
 - **Split operations get dedicated stations.** A half-operation can't share a station with another operation, because the engine allocates station minutes by SMV share, not by the plan's share.
 - **Support** is only given *to* operations on dedicated stations, and only *from* single-station units, one support op per station. Minutes are planned in steps of 0.1.
-- **What-if** does not yet lock workstations or operators.
+- **What-if** did not lock workstations or operators (module removed in simplification Phase 1).
 - **Observed IoT output** is not used; it belongs to a later phase.
 - All six Phase 2 assumptions remain **provisional** (`ProvisionalRules`, configurable per call).

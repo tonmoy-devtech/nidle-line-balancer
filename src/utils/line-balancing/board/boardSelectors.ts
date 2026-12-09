@@ -2,6 +2,7 @@
 // Everything the board shows, READ from the document and its engine
 // evaluation. Lookups and grouping only: no arithmetic, no formula.
 import type { LayoutEvaluation } from "../layoutEvaluation.ts";
+import { BALANCE_NOTE_CODES, EPSILON } from "../lineBalancingConstants.ts";
 import type {
   EngineWarning,
   MinuteViolation,
@@ -140,6 +141,19 @@ export function operationViews(doc: Pick<LayoutDocument, "layout">, evaluation: 
     });
 }
 
+/**
+ * Operations at the PREDICTED bottleneck (the engine's predicted workloads
+ * equal to its predicted bottleneck, same tolerance as the engine's standard
+ * bottleneckSeqs). A selection of engine values; nothing is calculated.
+ */
+export function predictedBottleneckSeqs(evaluation: LayoutEvaluation): number[] {
+  const b = evaluation.metrics.kpis.predictedBottleneckWorkload;
+  if (b === null) return [];
+  return evaluation.metrics.operations
+    .filter((o) => o.predictedWorkload !== null && Math.abs(o.predictedWorkload - b) <= EPSILON)
+    .map((o) => o.seq);
+}
+
 /** Why the line-level output KPIs are null, in the engine's own terms (approved invalid-WS behaviour). */
 export function outputNullReason(evaluation: LayoutEvaluation): string | null {
   const k = evaluation.metrics.kpis;
@@ -156,8 +170,11 @@ export interface IssueGroups {
   minuteViolations: MinuteViolation[];
   constraintErrors: EngineWarning[];
   metricErrors: EngineWarning[];
+  /** Warnings that need attention (balance notes excluded). */
   warnings: EngineWarning[];
   info: EngineWarning[];
+  /** Over UCL / under LCL per operation (BALANCE_NOTE_CODES), listed separately. */
+  balanceNotes: EngineWarning[];
   errorCount: number;
 }
 
@@ -165,12 +182,15 @@ export function issueGroups(evaluation: LayoutEvaluation): IssueGroups {
   const metricErrors = evaluation.metrics.warnings.filter((w) => w.severity === "error");
   const constraintErrors = evaluation.constraints.warnings.filter((w) => w.severity === "error");
   const rest = allWarnings(evaluation).filter((w) => w.severity !== "error");
+  const balanceNotes = rest.filter((w) => BALANCE_NOTE_CODES.has(w.code));
+  const other = rest.filter((w) => !BALANCE_NOTE_CODES.has(w.code));
   return {
     minuteViolations: evaluation.metrics.minuteViolations,
     constraintErrors,
     metricErrors,
-    warnings: rest.filter((w) => w.severity === "warning"),
-    info: rest.filter((w) => w.severity === "info"),
+    warnings: other.filter((w) => w.severity === "warning"),
+    info: other.filter((w) => w.severity === "info"),
+    balanceNotes,
     errorCount: metricErrors.length + constraintErrors.length,
   };
 }

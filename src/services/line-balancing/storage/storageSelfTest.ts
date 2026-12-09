@@ -11,7 +11,7 @@ import { resolveRules } from "../../../utils/line-balancing/optimizer/provisiona
 import { contextFor, documentFromAlternative } from "../../../utils/line-balancing/layoutDocumentFactory.ts";
 import { evaluateDocument } from "../../../utils/line-balancing/evaluationContext.ts";
 import type { LayoutEvaluation } from "../../../utils/line-balancing/layoutEvaluation.ts";
-import type { LayoutDocument } from "../../../types/pre-production/lineBalancingUi.types.ts";
+import { CURRENT_SCHEMA_VERSION, type LayoutDocument } from "../../../types/pre-production/lineBalancingUi.types.ts";
 import { canonicalJson } from "./canonicalJson.ts";
 import { isQuotaError, type KeyValueStore } from "./keyValueStore.ts";
 import { LocalLayoutRepository } from "./localLayoutRepository.ts";
@@ -199,9 +199,9 @@ export async function runStorageSelfTest(rawStore: KeyValueStore, options: SelfT
     return `${readable.length} records restored byte for byte; a changed file was rejected by the checksum.`;
   });
 
-  await step("Schema v1 records migrate to v2; approved v1 records are never rewritten", () => {
+  await step(`Schema v1 records migrate to v${CURRENT_SCHEMA_VERSION}; approved v1 records are never rewritten`, () => {
     // Phase 4d-5 (G9): the first real migration, on real storage. A v1 record is a
-    // current document with schemaVersion 1 (v2 only added optional fields).
+    // current document with schemaVersion 1 (v2 and v3 only added optional fields and log kinds).
     const svc = core();
     const listed = svc.list();
     check(listed.ok, "listing failed");
@@ -229,23 +229,23 @@ export async function runStorageSelfTest(rawStore: KeyValueStore, options: SelfT
     const loaded = fresh.get(draft.record.versionId);
     check(loaded.ok, `the v1 draft could not be read: ${loaded.ok ? "" : loaded.error.message}`);
     if (!loaded.ok) return "";
-    check(loaded.value.migratedFrom === 1 && loaded.value.doc.schemaVersion === 2, "the v1 draft was not read as migrated v2");
+    check(loaded.value.migratedFrom === 1 && loaded.value.doc.schemaVersion === CURRENT_SCHEMA_VERSION, "the v1 draft was not read as migrated to the current schema");
     check(canonicalJson({ ...loaded.value.doc, schemaVersion: 1 }) === canonicalJson(draft.record), "the migrated document differs from the v1 record (apart from the version)");
     check(evaluationFingerprint(evaluateDocument(loaded.value.doc)) === draft.fingerprint, "the engine result changed after migration");
 
-    const saved = fresh.saveDraft({ ...loaded.value.doc, name: "Self-test v1 draft (saved as v2)" }, loaded.value.doc.revision);
+    const saved = fresh.saveDraft({ ...loaded.value.doc, name: "Self-test v1 draft (saved as current)" }, loaded.value.doc.revision);
     check(saved.ok && saved.value.status === "saved", `saving the migrated draft failed: ${saved.ok ? saved.value.status : saved.error.message}`);
     const storedDraft = JSON.parse(store.getItem(keyOf(draft.record.versionId)) ?? "{}") as { schemaVersion?: unknown };
-    check(storedDraft.schemaVersion === 2, "the saved draft was not written as v2");
+    check(storedDraft.schemaVersion === CURRENT_SCHEMA_VERSION, "the saved draft was not written with the current schema");
     check(store.getItem(`${prefix}backup.premigration.${draft.record.versionId}`) === draft.text, "the pre-migration backup does not hold the original v1 text");
 
     const approvedLoaded = fresh.get(approved.record.versionId);
     check(approvedLoaded.ok && approvedLoaded.value.migratedFrom === 1, "the approved v1 record was not read as migrated");
     const edit = fresh.createDraftFrom(approved.record.versionId, "edit");
-    check(edit.ok && edit.value.schemaVersion === 2, "the draft created from the approved v1 record is not v2");
+    check(edit.ok && edit.value.schemaVersion === CURRENT_SCHEMA_VERSION, "the draft created from the approved v1 record is not the current schema");
     fresh.exportBackup();
     check(store.getItem(keyOf(approved.record.versionId)) === approved.text, "the approved v1 record's bytes changed");
-    return "v1 draft read as v2 with identical content and engine result; saved as v2 with the original kept as a pre-migration backup; approved v1 record byte-identical after read, edit-draft and export.";
+    return `v1 draft read as v${CURRENT_SCHEMA_VERSION} with identical content and engine result; saved as v${CURRENT_SCHEMA_VERSION} with the original kept as a pre-migration backup; approved v1 record byte-identical after read, edit-draft and export.`;
   });
 
   await step("Storage full: the write is refused and nothing changes", () => {

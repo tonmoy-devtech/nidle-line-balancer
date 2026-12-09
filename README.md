@@ -27,12 +27,12 @@ The Phase 1 technical audit is in [docs/audit/phase-1-calculation-audit.md](docs
 |---|---|---|
 | 1 | Calculation engine F1–F29, business rules Q1–Q4, combined minute rule, audit | Done ([audit](docs/audit/phase-1-calculation-audit.md)) |
 | 2 | Simulated data for 5 styles, precedence, layout constraints, `evaluateLayout` feasibility gate | Done ([report](docs/phase-2/phase-2-data-precedence-constraints.md)) |
-| 3 | Automatic balancing: 3 objectives, exact operator assignment, local search, explanations, comparison, what-if (`src/utils/line-balancing/optimizer/`) | Done ([architecture & results](docs/phase-3/phase-3-architecture.md)) |
+| 3 | Automatic balancing: 3 objectives, exact operator assignment, local search, explanations, comparison (`src/utils/line-balancing/optimizer/`). The optimizer what-if module was removed in the simplification: attendance and machine scenarios are set in wizard step 3. | Done ([architecture & results](docs/phase-3/phase-3-architecture.md)) |
 | 4a | App shell: router, sidebar / header, light-dark theme, "Simulated data" badge, placeholder screens, read-only Rules & settings ([plan](docs/phase-4/phase-4-ui-architecture-plan.md)) | Done |
 | 4b | Layout document schema v1 (zod), versioned localStorage repository, migrations, backup export/import with SHA-256, pure layout edits + undo/redo, D9 Manual SMV confirmation, live evaluation, Data & backup panel, browser storage self-test ([scope](docs/phase-4/phase-4b-scope.md), [report](docs/phase-4/phase-4b-report.md)) | Done |
 | 4c | 4-step new-layout wizard, AI Suggest in a Web Worker (progress, cancel, stale protection), alternative cards, comparison, explanations, Open on board / manual start into draft v1, code splitting ([scope](docs/phase-4/phase-4c-scope.md), [report](docs/phase-4/phase-4c-report.md)) | Done |
 | 4d | Layout board: drag and drop, workstation management, operators, merges and groups, undo/redo, AI Suggest on a saved layout, schema v2, technical details ([scope](docs/phase-4/phase-4d-scope.md), [report](docs/phase-4/phase-4d-final-report.md)) | Done |
-| 4e | KPI & workload analytics: control chart, operator loads, skill heat-map, settings what-if ([report](docs/phase-4/phase-4e-report.md)) | Done |
+| 4e | KPI & workload analytics: control chart, operator loads, settings what-if ([report](docs/phase-4/phase-4e-report.md)). The skill heat-map is no longer shown; its unused code was removed in the simplification. | Done |
 | 4f | Review & approval, saved layouts table with version history, dashboard, read-only master data ([report](docs/phase-4/phase-4f-report.md)) | Done |
 | 5 | Real NIDLE data and IoT | Not started |
 
@@ -107,7 +107,7 @@ src/
 | F13 | A.MAN | (assigned + support minutes) ÷ 60 | Σ = 5.0 |
 | F14 | R.MAN | OB SMV ÷ CL | op2 = 2.1429 |
 | F15 | Manpower gap | A.MAN − R.MAN | op2 = −0.1429 |
-| F16 | Layout MP | Σ positions of active units (a merged group = 1) | 5 |
+| F16 | Layout MP | Σ positions of active units (a merged group = 1). Also reported as **people**: each active unit counts ⌈positions⌉, at least 1 (`layoutPeople`) | 5 |
 | F17 | Distinct operators | unique operators across active units | 5 |
 | F18 | WS load | Σ (allocated × op workload) ÷ Av | 0.30 … 0.25 |
 | F19 | Merged group load | Σ (member load × member Av) ÷ 60 | 0.40 (v3 shows 0.80) |
@@ -118,7 +118,7 @@ src/
 | F24 | Balance efficiency | Actual ÷ Potential × 100 | 93.33 % |
 | F25 | Planned output | Actual × Eff | 170 |
 | F26 | Line efficiency (IE) | output × Style SMV ÷ (Layout MP × 60) | 79.33 % at 170 |
-| F27 | Performance | SMV ÷ actual CT, not capped. Uses history (≥ 30 samples), then machine skill, then 1.0. | 1.10 |
+| F27 | Performance | SMV ÷ actual CT. Uses history (≥ 30 samples), then machine skill, then 1.0. IoT records outside 0.1–2.0 are dropped as outliers; the result is clipped to 0.3–1.3 (provisional, engine 1.1.0). | 1.10 |
 | F28 | Predicted rate | Σ allocated × perf ÷ effSMV | op2 = 185 |
 | F29 | Predicted output | 60 ÷ predicted bottleneck × (1 − NPT%) | 175.75 at NPT 5 % |
 
@@ -131,12 +131,22 @@ src/
   - A negative value, refs that disagree, a value above the section total, or a section whose SMV total is 0 are all ignored, with a warning.
 - **Q2, potential output:** uses Layout MP. Planned MP only sets CL and R.MAN.
 - **Q3, performance history:** needs at least 30 valid samples. Otherwise the operator's machine-type skill is used, then 100 %.
-- **Q4, Expected NPT %:** a manual setting, default 0, accepted range 0 ≤ NPT < 100. It is applied only in F29.
+- **Q4, Expected NPT %:** a manual setting, default 0, accepted range 0 ≤ NPT ≤ 10 (`MAX_EXPECTED_NPT_PCT`), the same in the settings inputs, the engine and the optimizer. It is applied only in F29.
 - **Combined minute rule (mandatory):** on every workstation and merged group, **Assigned + Support ≤ Available**, with Available > 0. Assigned ≤ Available and Support ≤ Available are each checked as well.
   - The check is `checkWorkstationMinutes()`, enforced inside `computeLayoutMetrics()`.
   - Assigned minutes are derived as Av − Support unless an explicit `Workstation.assignMin` is given (for example a saved layout's `assignedMinutes`). Values are never clamped or changed.
   - Violations are listed in `metrics.minuteViolations` (WS, unit, entered values, excess minutes, reasons) and raised as error warnings.
   - Operations on a failing workstation get `allocationValid = false`. Every KPI that depends on them (bottleneck, outputs, loss, efficiencies, Σ A.MAN, the affected loads) is `null`. Independent KPIs are kept: Style SMV, CL, UCL/LCL, takt, Minimum MP, R.MAN, Layout MP, operators and potential output.
+
+## Engine 1.1.0 changes (schema v3)
+- **Performance:** IoT history records outside 0.1–2.0 are dropped (`IOT_OUTLIER_DROPPED`); a resolved performance outside 0.3–1.3 is clipped (`PERFORMANCE_CLIPPED`, original kept in `clippedFrom`). Both bands are provisional constants in `lineBalancingConstants.ts`.
+- **Warnings:** any balance / planned / predicted efficiency above 100 % raises `EFFICIENCY_ABOVE_100`; Layout MP (positions or people) above Planned MP raises `LAYOUT_MP_EXCEEDS_PLANNED`. Both show on the KPI strip and the AI Suggest cards.
+- **OB SMV edits** are saved in the change log (`obSmvChanged`, before → after). The Review page lists every OB SMV that differs from the style's master OB before approval.
+- **One skill rule** (`utils/line-balancing/skillRule.ts`) for the board and AI Suggest: a missing skill record is an error everywhere, or allowed everywhere when the run's `allowMissingSkill` rule is on.
+- **Per-run rules:** the wizard's Resources step edits the provisional rules for one run; the layout keeps them. After AI Suggest, the **Check rules** button in **Compare & rules** shows which rule limits Maximum Output's balance efficiency (`optimizer/ruleSensitivity.ts`). It runs only on demand, in the background worker (simplification Phase 3).
+- **Minimum Manpower needs a target output** (simplification Phase 3). Without one it is **not run** (status `notRun`, shown as "Not run: no target output"). It no longer uses Maximum Output's predicted output as a target, which only repeated the Maximum Output layout at several times the cost.
+- **Optimality bounds:** `lowerBound` is now `outputUpperBound` (Max Output, a bound on predicted output) and `manpowerLowerBound` (Min Manpower). The Max Output badge is "proven" only when predicted output reaches its bound.
+- **Still open with the business before Phase 5:** the assembly-chain part names and the assumption that a machine-skill value is a performance ratio (assumption 1 below).
 
 ## Assumptions and limitations
 1. A machine-type skill value is treated as a performance ratio (SMV/CT). The NIDLE IoT code suggests this, but it isn't documented.

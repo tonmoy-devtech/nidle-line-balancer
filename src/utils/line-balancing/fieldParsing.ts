@@ -3,7 +3,7 @@
 // whether it is a value that may be stored, using the engine's own validators
 // for settings (phase-4d-3-plan E2 = the 4c wizard rules). Never rounds,
 // clamps or defaults.
-import { isFiniteNumber, isPercentBelowHundred, isPositivePercentUpToHundred } from "./lineBalancingValidation.ts";
+import { isFiniteNumber, isPercentBelowHundred, isPositivePercentUpToHundred, isValidNptPct } from "./lineBalancingValidation.ts";
 import { MAX_EXPECTED_NPT_PCT } from "./lineBalancingConstants.ts";
 
 export type Parsed = { ok: true; value: number | null } | { ok: false; error: string };
@@ -37,6 +37,29 @@ export function parseOperationSmv(text: string): Parsed {
 
 export type SettingField = "plannedMP" | "targetOutputPerHour" | "targetEfficiencyPct" | "balanceTolerancePct" | "expectedNptPct";
 
+export interface SettingFieldDef {
+  field: SettingField;
+  label: string;
+  unit: string;
+}
+
+/**
+ * The one definition of the editable line settings: order, label and unit.
+ * Used by the wizard, the board's Settings drawer, the analytics what-if and
+ * the AI Suggest blockers. Screen-specific help text stays with each screen.
+ */
+export const SETTING_FIELD_DEFS: readonly SettingFieldDef[] = [
+  { field: "plannedMP", label: "Planned MP", unit: "persons" },
+  { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr" },
+  { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%" },
+  { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%" },
+  { field: "expectedNptPct", label: "Expected NPT", unit: "%" },
+];
+
+export const SETTING_FIELDS: readonly SettingField[] = SETTING_FIELD_DEFS.map((d) => d.field);
+
+export const SETTING_LABELS = Object.fromEntries(SETTING_FIELD_DEFS.map((d) => [d.field, d.label])) as Record<SettingField, string>;
+
 /** One setting, validated with the engine's conditions. The text itself is never changed. */
 export function checkSettingField(field: SettingField, text: string): Parsed {
   const t = text.trim();
@@ -59,7 +82,7 @@ export function checkSettingField(field: SettingField, text: string): Parsed {
       if (n === null || !isPercentBelowHundred(n) || negZero) return { ok: false, error: "Balance tolerance must be at least 0 and below 100 %." };
       return { ok: true, value: n };
     case "expectedNptPct":
-      if (n === null || !isPercentBelowHundred(n) || n > MAX_EXPECTED_NPT_PCT || negZero) return { ok: false, error: `Expected NPT must be between 0 and ${MAX_EXPECTED_NPT_PCT} %.` };
+      if (n === null || !isValidNptPct(n) || negZero) return { ok: false, error: `Expected NPT must be between 0 and ${MAX_EXPECTED_NPT_PCT} %.` };
       return { ok: true, value: n };
   }
 }

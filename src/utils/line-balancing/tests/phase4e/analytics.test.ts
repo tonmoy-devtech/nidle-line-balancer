@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { applyEdit } from "../../layoutEdits.ts";
 import { evaluateDocument } from "../../evaluationContext.ts";
-import { operationWorkloadChart, settingsWhatIf, skillBand, skillMatrix, unitLoadChart } from "../../analytics.ts";
+import { operationWorkloadChart, settingsWhatIf, unitLoadChart } from "../../analytics.ts";
 import { allFeaturesDoc, deepFreeze, feasibleDoc } from "../phase4b/phase4bFixtures.ts";
 
 describe("Phase 4e — analytics", () => {
@@ -57,14 +57,4 @@ describe("Phase 4e — analytics", () => {
     assert.equal(r.ok, false);
   });
 
-  it("skill heat-map: operators and machines of this layout, values from the stored skill records", () => {
-    const f = allFeaturesDoc();
-    const m = skillMatrix(f);
-    assert.deepEqual(m.machines, ["FL", "HELPER", "OVL", "SNLS"]);
-    assert.ok(!m.operators.some((o) => o.id === ""), "unstaffed WS are not operators");
-    assert.deepEqual(m.operators.find((o) => o.id === "E006")?.wsNos, [6, 7]);
-    assert.equal(m.cells["E001|OVL"], 0.95);
-    assert.equal(m.cells["E005|SNLS"], 0.8);
-    assert.deepEqual([skillBand(undefined, 0.7), skillBand(0.5, 0.7), skillBand(0.9, 0.7), skillBand(1.1, 0.7)], ["none", "low", "below", "ok"]);
-  });
 });

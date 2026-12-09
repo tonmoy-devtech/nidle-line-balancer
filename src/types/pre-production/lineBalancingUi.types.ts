@@ -9,10 +9,11 @@ import type { OptimizationObjective, ProvisionalRules } from "./lineBalancingOpt
 
 /**
  * Schema history: v1 (Phase 4b); v2 (Phase 4d-5) = v1 + change-log kind
- * "suggestApplied" + optional `Workstation.techDetails`. v1 → v2 is a pure
- * version bump (every v1 document is a valid v2 document).
+ * "suggestApplied" + optional `Workstation.techDetails`; v3 (engine 1.1.0) =
+ * v2 + change-log kind "obSmvChanged" + optional `rules.allowMissingSkill`.
+ * Each step is a pure version bump (every older document is a valid newer one).
  */
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export type LayoutStatus = "draft" | "approved";
 
@@ -96,7 +97,9 @@ export type ChangeLogKind =
   | "manualSmvReviewCleared"
   | "manualSmvDropped"
   /** Schema v2 (D14): an AI Suggest alternative replaced the workstations of this draft. */
-  | "suggestApplied";
+  | "suggestApplied"
+  /** Schema v3: an OB operation's SMV was edited (value = before, newValue = after, seqs = [seq]). */
+  | "obSmvChanged";
 
 /** Persisted change history (notable events only; every edit is in undo history). */
 export interface ChangeLogEntry {
@@ -106,9 +109,9 @@ export interface ChangeLogEntry {
   message: string;
   wsId: string | null;
   section: SectionKind | null;
-  /** M-SMV involved (the retained / previous value). */
+  /** M-SMV involved (the retained / previous value); for obSmvChanged the OB SMV before. */
   value: number | null;
-  /** Replacement M-SMV. */
+  /** Replacement M-SMV; for obSmvChanged the OB SMV after. */
   newValue: number | null;
   /** Section membership at the time. */
   seqs: number[] | null;
@@ -117,7 +120,7 @@ export interface ChangeLogEntry {
 }
 
 export interface LayoutDocument {
-  schemaVersion: 2;
+  schemaVersion: 3;
   /** Lineage id, the same across versions. */
   layoutId: string;
   /** Unique per version; the storage key. */

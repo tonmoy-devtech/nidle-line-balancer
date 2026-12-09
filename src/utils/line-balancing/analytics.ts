@@ -1,9 +1,10 @@
 // ─── Layout analytics (Phase 4e) ─────────────────────────────────────────────
 // Pure view models for the analytics page: chart bars from the engine's
-// workload / load values (never SMV), the operator × machine skill matrix from
-// the layout's snapshot, and settings what-if deltas from two engine runs.
+// workload / load values (never SMV) and settings what-if deltas from two
+// engine runs.
 // Bar widths are display scaling only; every value shown is an engine value.
 import { applyEdit } from "./layoutEdits.ts";
+import { BALANCE_NOTE_CODES } from "./lineBalancingConstants.ts";
 import { evaluateDocument } from "./evaluationContext.ts";
 import type { LayoutEvaluation } from "./layoutEvaluation.ts";
 import type { KpiKey } from "./kpiFormat.ts";
@@ -66,44 +67,6 @@ export function unitLoadChart(evaluation: LayoutEvaluation, operatorNames: Reado
   );
 }
 
-export interface SkillMatrix {
-  operators: { id: string; name: string; wsNos: number[] }[];
-  machines: string[];
-  /** performance by `${operatorId}|${mcType}`; missing = no skill record. */
-  cells: Record<string, number>;
-  /** Machines each operator works on in this layout. */
-  uses: Record<string, string[]>;
-  minSkill: number;
-}
-
-/** Operators of this layout × machine types of this layout, from the stored skill records. */
-export function skillMatrix(doc: Pick<LayoutDocument, "layout" | "context" | "rules">): SkillMatrix {
-  const ops = new Map<string, { wsNos: number[]; machines: Set<string> }>();
-  for (const ws of doc.layout.workstations) {
-    const id = ws.operator.trim();
-    if (!id || id === "null") continue;
-    const entry = ops.get(id) ?? { wsNos: [], machines: new Set<string>() };
-    entry.wsNos.push(ws.no);
-    if (ws.mcType) entry.machines.add(ws.mcType);
-    ops.set(id, entry);
-  }
-  const machines = [...new Set(doc.layout.workstations.map((w) => w.mcType).filter((m) => m))].sort();
-  const cells: Record<string, number> = {};
-  for (const s of doc.layout.performance?.machineSkills ?? []) {
-    if (ops.has(s.operatorId) && machines.includes(s.mcType)) cells[`${s.operatorId}|${s.mcType}`] = s.performance;
-  }
-  const names = new Map(doc.context.operators.map((o) => [o.id, o.name]));
-  const operators = [...ops.entries()].map(([id, e]) => ({ id, name: names.get(id) ?? id, wsNos: e.wsNos.sort((a, b) => a - b) })).sort((a, b) => (a.wsNos[0] ?? 0) - (b.wsNos[0] ?? 0));
-  return { operators, machines, cells, uses: Object.fromEntries([...ops.entries()].map(([id, e]) => [id, [...e.machines]])), minSkill: doc.rules.minSkillPerformance };
-}
-
-/** Heat-map band of one skill value: below the rule's minimum, below standard (1.0), or at / above it. */
-export function skillBand(value: number | undefined, minSkill: number): "none" | "low" | "below" | "ok" {
-  if (value === undefined) return "none";
-  if (value < minSkill) return "low";
-  return value < 1 ? "below" : "ok";
-}
-
 /** KPIs shown in the what-if comparison. */
 export const WHAT_IF_KPIS: readonly { key: KpiKey; pick: (e: LayoutEvaluation) => number | null }[] = [
   { key: "pitchTime", pick: (e) => e.metrics.kpis.pitchTime },
@@ -139,6 +102,6 @@ export function settingsWhatIf(doc: Pick<LayoutDocument, "layout" | "rules" | "c
     after,
     feasibleBefore: before.feasible,
     feasibleAfter: after.feasible,
-    warningsAfter: after.metrics.warnings.filter((w) => w.severity !== "info").length + after.constraints.warnings.length,
+    warningsAfter: after.metrics.warnings.filter((w) => w.severity !== "info" && !BALANCE_NOTE_CODES.has(w.code)).length + after.constraints.warnings.length,
   };
 }

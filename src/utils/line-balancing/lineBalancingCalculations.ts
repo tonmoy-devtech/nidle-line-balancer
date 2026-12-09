@@ -7,6 +7,7 @@ import { EPSILON, MINUTES_PER_HOUR, PERCENT } from "./lineBalancingConstants.ts"
 import type { ControlStatus } from "../../types/pre-production/lineBalancing.types.ts";
 import {
   isPercentBelowHundred,
+  isValidNptPct,
   isPositivePercentUpToHundred,
   positiveOrNull,
 } from "./lineBalancingValidation.ts";
@@ -161,7 +162,7 @@ export function predictedOutput(
   expectedNptPct: number,
 ): number | null {
   const bottleneck = positiveOrNull(predictedBottleneckWorkload);
-  if (bottleneck === null || !isPercentBelowHundred(expectedNptPct)) return null;
+  if (bottleneck === null || !isValidNptPct(expectedNptPct)) return null;
   return (MINUTES_PER_HOUR / bottleneck) * (1 - expectedNptPct / PERCENT);
 }
 

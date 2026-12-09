@@ -37,7 +37,7 @@ export function logEntry(at: string, kind: ChangeLogEntry["kind"], message: stri
 /** A new draft (version 1, current schema) holding `layout` exactly. */
 export function newDocument(layout: LayoutInput, origin: LayoutOrigin, p: NewDocumentParams): LayoutDocument {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     layoutId: p.layoutId,
     versionId: p.versionId,
     versionNo: 1,

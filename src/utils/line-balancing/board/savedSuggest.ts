@@ -4,7 +4,7 @@
 // reasons AI Suggest cannot run, and the counts the Apply dialog shows.
 // No formulas: the optimizer and the engine compute everything.
 import { canonicalJson } from "../../../services/line-balancing/storage/canonicalJson.ts";
-import { checkSettingField, type SettingField } from "../fieldParsing.ts";
+import { checkSettingField, SETTING_FIELDS, SETTING_LABELS } from "../fieldParsing.ts";
 import { suggestBlockers } from "../layoutReadiness.ts";
 import { buildPrecedenceGraph } from "../precedence.ts";
 import { WarningCollector } from "../lineBalancingValidation.ts";
@@ -16,14 +16,6 @@ import type { LayoutDocument } from "../../../types/pre-production/lineBalancing
 
 export type SavedSuggestDoc = Pick<LayoutDocument, "layout" | "rules" | "context" | "manualSmvReviews">;
 
-const SETTING_FIELDS: readonly SettingField[] = ["plannedMP", "targetOutputPerHour", "targetEfficiencyPct", "balanceTolerancePct", "expectedNptPct"];
-const SETTING_LABELS: Record<SettingField, string> = {
-  plannedMP: "Planned MP",
-  targetOutputPerHour: "Target output",
-  targetEfficiencyPct: "Target efficiency",
-  balanceTolerancePct: "Balance tolerance",
-  expectedNptPct: "Expected NPT",
-};
 
 /**
  * The optimizer input for this document, or null when the snapshot has no

@@ -3,7 +3,8 @@
 // (provisional definition, docs/phase-3 §5):
 //   Σ machine-station standard loads ÷ (machine stations × standard bottleneck) × 100
 // = average share of each machine's time spent sewing at the line's output.
-import { normalizeMcType, normalizeOperator } from "../lineBalancingValidation.ts";
+import { normalizeOperator } from "../lineBalancingValidation.ts";
+import { buildSkillIndex, skillMarginOf } from "../skillRule.ts";
 import type { LayoutEvaluation } from "../layoutEvaluation.ts";
 import type { LayoutInput } from "../../../types/pre-production/lineBalancing.types.ts";
 import type { OptimizerInput, ProvisionalRules, SkillFitSummary } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
@@ -16,11 +17,11 @@ export function skillFitSummary(
   evaluation: LayoutEvaluation,
 ): SkillFitSummary {
   let minMargin: number | null = null;
+  const skills = buildSkillIndex(input.machineSkills);
   for (const ws of layout.workstations) {
     const operator = normalizeOperator(ws.operator);
     if (operator === null || ws.assignOps.length === 0 || isFreeMachine(ws.mcType, input.helperMachineTypes)) continue;
-    const skill = input.machineSkills.find((s) => s.operatorId === operator && normalizeMcType(s.mcType) === normalizeMcType(ws.mcType));
-    const margin = (skill?.performance ?? 0) - rules.minSkillPerformance;
+    const margin = skillMarginOf(skills.get(operator, ws.mcType), rules.minSkillPerformance, rules.allowMissingSkill ?? false);
     minMargin = minMargin === null ? margin : Math.min(minMargin, margin);
   }
   const entries = evaluation.metrics.workstations.flatMap((w) => w.entries);

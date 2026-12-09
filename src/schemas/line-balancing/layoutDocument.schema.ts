@@ -1,6 +1,7 @@
-// ─── Layout document schema v2 (Phase 4b; v2 in Phase 4d-5) ─────────────────
+// ─── Layout document schema v3 (Phase 4b; v2 in Phase 4d-5; v3 engine 1.1.0) ─
 // v2 = v1 + change-log kind "suggestApplied" + optional workstation
-// `techDetails`. Older records are migrated in memory (storage/migrations.ts).
+// `techDetails`. v3 = v2 + change-log kind "obSmvChanged" + optional
+// `rules.allowMissingSkill`. Older records are migrated in memory (storage/migrations.ts).
 // Structure only: shapes, types, finite numbers, enums. Business ranges (Av,
 // support > Av, NPT …) are the engine's job and appear as warnings.
 // Every object is .strict(): unknown fields are rejected and reported, never
@@ -128,6 +129,7 @@ const rules = z
     maxOperationsPerWorkstation: num,
     maxPartsPerWorkstation: num,
     bestFitAllowedOutputLoss: num,
+    allowMissingSkill: z.boolean().optional(),
   })
   .strict();
 
@@ -163,7 +165,7 @@ const kpiSnapshot = z
 
 export const layoutDocumentSchema = z
   .object({
-    schemaVersion: z.literal(2),
+    schemaVersion: z.literal(3),
     layoutId: id,
     versionId: id,
     versionNo: int.positive(),
@@ -206,6 +208,7 @@ export const layoutDocumentSchema = z
             "manualSmvReviewCleared",
             "manualSmvDropped",
             "suggestApplied",
+            "obSmvChanged",
           ]),
           message: z.string(),
           wsId: z.string().nullable(),
@@ -256,7 +259,7 @@ export function formatZodIssues(error: z.ZodError): string[] {
 export type ValidationResult = { ok: true; doc: LayoutDocument } | { ok: false; issues: string[] };
 
 /**
- * Validates an unknown value as a document of the current schema (v2). On success it returns
+ * Validates an unknown value as a document of the current schema (v3). On success it returns
  * the INPUT object, not zod's rebuilt copy: zod reorders keys to the schema
  * order, which would change the stored bytes. The schema has no transforms or
  * defaults and is strict, so a value that passes is already exactly a document.

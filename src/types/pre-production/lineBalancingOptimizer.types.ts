@@ -27,6 +27,12 @@ export interface ProvisionalRules {
   maxPartsPerWorkstation: number;
   /** Phase 3: Best Skill Fit may lose at most this share of Max Output's predicted output (0.05 = 5 %). */
   bestFitAllowedOutputLoss: number;
+  /**
+   * Assumption 5 (engine 1.1.0): an operator with NO skill record for a station's
+   * machine — false (default) = not allowed, true = allowed. One rule for manual
+   * layouts and AI Suggest. Optional so documents stored before schema v3 stay valid.
+   */
+  allowMissingSkill?: boolean;
 }
 
 export interface OptimizerOperator {
@@ -111,8 +117,15 @@ export interface Explanation {
 
 export interface OptimalityNote {
   method: string;
+  /**
+   * Max Output: predicted output reached `outputUpperBound`.
+   * Min Manpower: operators used equal `manpowerLowerBound`.
+   */
   provenOptimal: boolean;
-  lowerBound: number | null;
+  /** Max Output only: no layout with these operators can give more PREDICTED output (pcs/hr). */
+  outputUpperBound: number | null;
+  /** Min Manpower only: no layout with fewer operators can reach the target's predicted output (operators). */
+  manpowerLowerBound: number | null;
   note: string;
 }
 
@@ -127,7 +140,12 @@ export interface SkillFitSummary {
 export interface LayoutAlternative {
   objective: OptimizationObjective;
   label: string;
-  status: "ok" | "infeasible";
+  /**
+   * ok = a feasible layout; infeasible = tried, no feasible layout;
+   * notRun = not attempted because a required input is missing (Minimum
+   * Manpower without a target output).
+   */
+  status: "ok" | "infeasible" | "notRun";
   reason: string | null;
   plan: StationPlan | null;
   /** unit index → operator id */

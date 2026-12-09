@@ -2,7 +2,7 @@
 // Pure helpers that turn untrusted user / API values into either a usable
 // number or `null`. They never throw and never round.
 
-import { EMPTY_OPERATOR_VALUES, EPSILON, PERCENT } from "./lineBalancingConstants.ts";
+import { DEFAULT_EXPECTED_NPT_PCT, EMPTY_OPERATOR_VALUES, EPSILON, MAX_EXPECTED_NPT_PCT, PERCENT } from "./lineBalancingConstants.ts";
 import type {
   EngineWarning,
   MinuteCheck,
@@ -26,9 +26,22 @@ export function nonNegativeOrNull(value: unknown): number | null {
   return isFiniteNumber(value) && value >= 0 ? value : null;
 }
 
-/** Percent in [0, 100) — used for Balance Tolerance % and Expected NPT %. */
+/** Percent in [0, 100) — used for Balance Tolerance %. */
 export function isPercentBelowHundred(value: unknown): value is number {
   return isFiniteNumber(value) && value >= 0 && value < PERCENT;
+}
+
+/**
+ * Expected NPT % (rule Q4): 0 ≤ NPT ≤ MAX_EXPECTED_NPT_PCT. The one range used
+ * by the settings inputs, the engine (F29) and the optimizer.
+ */
+export function isValidNptPct(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0 && value <= MAX_EXPECTED_NPT_PCT;
+}
+
+/** NPT as a fraction for the optimizer; an out-of-range value counts as the default. */
+export function nptFraction(value: unknown): number {
+  return (isValidNptPct(value) ? value : DEFAULT_EXPECTED_NPT_PCT) / PERCENT;
 }
 
 /** Percent in (0, 100] — used for Target Efficiency %. */

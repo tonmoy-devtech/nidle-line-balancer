@@ -54,12 +54,11 @@ describe("Phase 4b — A5/F1 evaluation of stored documents", () => {
     roots.forEach(walk);
     assert.ok(files.length > 10);
     const forbidden = [/\s[*/]\s*60\b/, /\b60\s+[*/]\s/, /MINUTES_PER_HOUR/, /\bPERCENT\b/, /computeLayoutMetrics\(|validateLayoutConstraints\(/];
-    const allowedEngineCalls = new Set(["src/pages/EngineStatus.tsx"]); // the engine smoke check calls the engine itself
     const offenders: string[] = [];
     for (const f of files) {
       const text = readFileSync(f, "utf8");
       for (const pattern of forbidden) {
-        if (pattern.test(text) && !(allowedEngineCalls.has(f) && pattern.source.includes("computeLayoutMetrics"))) offenders.push(`${f}: ${pattern}`);
+        if (pattern.test(text)) offenders.push(`${f}: ${pattern}`);
       }
     }
     assert.deepEqual(offenders, []);

@@ -15,7 +15,7 @@
 //
 // The board applies these before dispatching (BoardInteraction.perform, drag
 // previews, typed lists, Support drawer). The pure edits stay permissive for
-// the engine, the optimizer and what-if, which report findings instead.
+// the engine and the optimizer, which report findings instead.
 
 import { applyEdit, type LayoutEdit } from "../layoutEdits.ts";
 import { FREE_TYPES } from "../lineBalancingConstants.ts";

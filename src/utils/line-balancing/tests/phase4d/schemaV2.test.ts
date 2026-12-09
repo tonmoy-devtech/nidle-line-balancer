@@ -30,11 +30,11 @@ function storedV1() {
 }
 
 describe("Phase 4d-5 — schema v2 (G1)", () => {
-  it("the app is at schema v2 and creates v2 documents", () => {
-    assert.equal(CURRENT_SCHEMA_VERSION, 2);
-    assert.equal(LAYOUT_DOCUMENT_CODEC.currentVersion, 2);
-    assert.deepEqual(LAYOUT_DOCUMENT_CODEC.migrations.map((m) => [m.from, m.to]), [[1, 2]]);
-    for (const doc of [...allDocs(), allFeaturesDoc()]) assert.equal(doc.schemaVersion, 2);
+  it("the app is at schema v3 (v2 + engine 1.1.0 additions) and creates v3 documents", () => {
+    assert.equal(CURRENT_SCHEMA_VERSION, 3);
+    assert.equal(LAYOUT_DOCUMENT_CODEC.currentVersion, 3);
+    assert.deepEqual(LAYOUT_DOCUMENT_CODEC.migrations.map((m) => [m.from, m.to]), [[1, 2], [2, 3]]);
+    for (const doc of [...allDocs(), allFeaturesDoc()]) assert.equal(doc.schemaVersion, 3);
   });
 
   it("technical details: 12 optional text fields, strict; suggestApplied is a log kind", () => {
@@ -53,7 +53,7 @@ describe("Phase 4d-5 — schema v2 (G1)", () => {
     assert.equal(validateLayoutDocument(numeric).ok, false);
     const logged = { ...doc, changeLog: [...doc.changeLog, { ...doc.changeLog[0]!, kind: "suggestApplied" }] };
     assert.equal(validateLayoutDocument(logged).ok, true);
-    assert.equal(validateLayoutDocument({ ...doc, schemaVersion: 1 }).ok, false, "the v2 schema itself accepts only version 2");
+    assert.equal(validateLayoutDocument({ ...doc, schemaVersion: 1 }).ok, false, "the schema itself accepts only the current version");
   });
 
   it("technical details never change an evaluation", () => {
@@ -101,7 +101,7 @@ describe("Phase 4d-5 — migration v1 → v2 (G2)", () => {
       assert.deepStrictEqual(got.value.doc, draft);
     }
     const index = JSON.parse(env.store.getItem("nlb.layouts.index") ?? "{}") as { schemaVersion?: number };
-    assert.equal(index.schemaVersion, 2);
+    assert.equal(index.schemaVersion, CURRENT_SCHEMA_VERSION);
   });
 
   it("an approved v1 record is never rewritten: list, get, edit-draft, copy, export, import", () => {
@@ -112,8 +112,8 @@ describe("Phase 4d-5 — migration v1 → v2 (G2)", () => {
     const draft = env.core.createDraftFrom(approvedId, "edit");
     assert.ok(draft.ok);
     if (draft.ok) {
-      assert.equal(draft.value.schemaVersion, 2);
-      assert.equal(JSON.parse(env.store.getItem(`nlb.layout.${draft.value.versionId}`) as string).schemaVersion, 2);
+      assert.equal(draft.value.schemaVersion, CURRENT_SCHEMA_VERSION);
+      assert.equal(JSON.parse(env.store.getItem(`nlb.layout.${draft.value.versionId}`) as string).schemaVersion, CURRENT_SCHEMA_VERSION);
     }
     assert.equal(env.core.saveAsCopy(approvedId, "copy").ok, true);
     assert.equal(env.core.saveDraft({ ...(env.core.get(approvedId) as { ok: true; value: { doc: LayoutDocument } }).value.doc, name: "x" }, 2).ok, false);
@@ -140,7 +140,7 @@ describe("Phase 4d-5 — migration v1 → v2 (G2)", () => {
     const saved = env.core.saveDraft({ ...draft, name: "Saved in v2" }, 1);
     assert.ok(saved.ok && saved.value.status === "saved");
     const stored = JSON.parse(env.store.getItem("nlb.layout.v1-draft") as string) as LayoutDocument;
-    assert.equal(stored.schemaVersion, 2);
+    assert.equal(stored.schemaVersion, CURRENT_SCHEMA_VERSION);
     assert.equal(stored.name, "Saved in v2");
     assert.equal(env.store.getItem("nlb.backup.premigration.v1-draft"), raw["nlb.layout.v1-draft"]);
     const again = env.core.saveDraft({ ...stored, name: "Again" }, 2);
@@ -157,7 +157,7 @@ describe("Phase 4d-5 — migration v1 → v2 (G2)", () => {
       currentVersion: 1,
       migrations: [],
       decode: (r) => {
-        const v = validateLayoutDocument({ ...r, schemaVersion: 2 });
+        const v = validateLayoutDocument({ ...r, schemaVersion: CURRENT_SCHEMA_VERSION });
         return v.ok ? { ok: true, doc: v.doc } : { ok: false, issues: v.issues };
       },
       encode: (doc) => ({ ...doc, schemaVersion: 1 }) as unknown as RawRecord,
