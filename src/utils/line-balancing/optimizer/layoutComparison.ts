@@ -2,6 +2,7 @@
 // Every value comes from the engine evaluation or the layout summaries.
 import type { LayoutAlternative, OptimizationObjective } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
 import { KPI_DEFINITIONS, type KpiDefinition, type KpiKey } from "../kpiFormat.ts";
+import { BALANCE_NOTE_CODES } from "../lineBalancingConstants.ts";
 
 export interface ComparisonRow {
   key: string;
@@ -37,7 +38,7 @@ const ROWS: { key: string; kpi: KpiKey; better: ComparisonRow["better"]; get: Ge
   { key: "machineUtilization", kpi: "machineUtilizationPct", better: "higher", get: (a) => a.machineUtilizationPct },
   { key: "minSkillMargin", kpi: "minSkillMargin", better: "higher", get: (a) => a.skillFit?.minSkillMargin ?? null },
   { key: "historyBacked", kpi: "historyBackedSharePct", better: "higher", get: (a) => (a.skillFit?.historyBackedShare ?? null) === null ? null : (a.skillFit?.historyBackedShare ?? 0) * 100 },
-  { key: "warnings", kpi: "constraintWarnings", better: "lower", get: (a) => a.evaluation ? a.evaluation.constraints.warnings.length + a.evaluation.metrics.warnings.filter((w) => w.severity !== "info").length : null },
+  { key: "warnings", kpi: "constraintWarnings", better: "lower", get: (a) => a.evaluation ? a.evaluation.constraints.warnings.length + a.evaluation.metrics.warnings.filter((w) => w.severity !== "info" && !BALANCE_NOTE_CODES.has(w.code)).length : null },
 ];
 
 export function compareAlternatives(alternatives: readonly LayoutAlternative[]): ComparisonRow[] {

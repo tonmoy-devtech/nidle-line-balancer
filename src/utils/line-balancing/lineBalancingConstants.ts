@@ -1,7 +1,7 @@
 // ─── Engine constants ───────────────────────────────────────────────────────
 // Every number with business meaning lives here — no magic numbers in formulas.
 
-import type { LayoutSettings } from "../../types/pre-production/lineBalancing.types.ts";
+import type { LayoutSettings, WarningCode } from "../../types/pre-production/lineBalancing.types.ts";
 
 /** Minutes in one hour — one operator position provides this many minutes. */
 export const MINUTES_PER_HOUR = 60;
@@ -42,6 +42,13 @@ export const DEFAULT_EXPECTED_NPT_PCT = 0;
  * engine and the optimizer all use this one range: 0 ≤ NPT ≤ MAX_EXPECTED_NPT_PCT.
  */
 export const MAX_EXPECTED_NPT_PCT = 10;
+
+/**
+ * Per-operation control-limit findings (workload above UCL / below LCL). They
+ * describe balance, not a broken rule, so the UI lists them as "balance notes"
+ * apart from real warnings. Their engine severity is unchanged.
+ */
+export const BALANCE_NOTE_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>(["OVER_UCL", "UNDER_LCL"]);
 
 /** Tolerance for floating-point comparisons (never used to round results). */
 export const EPSILON = 1e-9;

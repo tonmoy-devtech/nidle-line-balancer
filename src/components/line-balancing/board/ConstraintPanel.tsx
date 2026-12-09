@@ -60,6 +60,13 @@ export default function ConstraintPanel() {
       {list("Constraint errors", g.constraintErrors, "error")}
       {list("Calculation errors", g.metricErrors, "error")}
       {list("Warnings", g.warnings, "warn")}
+      {g.balanceNotes.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs text-gray-500 dark:text-gray-400">Balance notes: operations above UCL / below LCL ({g.balanceNotes.length})</summary>
+          {list("Above UCL", g.balanceNotes.filter((w) => w.code === "OVER_UCL"), "warn")}
+          {list("Below LCL", g.balanceNotes.filter((w) => w.code === "UNDER_LCL"), "info")}
+        </details>
+      )}
       {g.info.length > 0 && (
         <details>
           <summary className="cursor-pointer text-xs text-gray-500 dark:text-gray-400">Info ({g.info.length})</summary>

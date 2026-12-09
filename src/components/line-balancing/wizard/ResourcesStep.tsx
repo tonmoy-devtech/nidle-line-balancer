@@ -1,5 +1,5 @@
 import { useMemo, useState, type Dispatch } from "react";
-import { AlertTriangle, Info, RotateCcw, Search } from "lucide-react";
+import { AlertTriangle, ChevronRight, Info, RotateCcw, Search } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
 import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import { formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
@@ -41,6 +41,7 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
   const { dataset } = master;
   const style = master.styles.find((s) => s.id === state.styleId);
   const errors = derived.settingsValidation.errors;
+  const rulesNeedAttention = derived.rulesValidation.changed || Object.keys(derived.rulesValidation.errors).length > 0;
   const [filter, setFilter] = useState("");
 
   const skillsByOperator = useMemo(() => {
@@ -100,16 +101,24 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
         </div>
       </section>
 
-      <section className={ui.card} aria-labelledby="rules-heading">
-        <div className={ui.cardHeader}>
-          <h2 id="rules-heading" className="flex items-center gap-2 text-sm font-semibold">Rules used <ProvisionalBadge /></h2>
+      {/* Advanced (simplification): collapsed by default; opens by itself when a rule is changed or invalid. */}
+      <details className={`${ui.card} group`} open={rulesNeedAttention} aria-labelledby="rules-heading">
+        <summary className={`${ui.cardHeader} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+          <h2 id="rules-heading" className="flex items-center gap-2 text-sm font-semibold">
+            <ChevronRight size={14} className="transition-transform group-open:rotate-90" aria-hidden /> Advanced: rules used <ProvisionalBadge />
+          </h2>
           <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             {derived.rulesValidation.changed ? <span className={ui.changedBadge}>Changed for this run</span> : <span>Defaults</span>}
-            <button type="button" className={ui.buttonSecondary} onClick={() => dispatch({ type: "resetRules" })} disabled={!derived.rulesValidation.changed && Object.keys(state.ruleOverrides.text).length === 0}>
+            <button
+              type="button"
+              className={ui.buttonSecondary}
+              onClick={(e) => { e.preventDefault(); dispatch({ type: "resetRules" }); }}
+              disabled={!derived.rulesValidation.changed && Object.keys(state.ruleOverrides.text).length === 0}
+            >
               <RotateCcw size={12} aria-hidden /> Defaults
             </button>
           </div>
-        </div>
+        </summary>
         <p className="px-4 pt-3 text-xs text-gray-600 dark:text-gray-300">
           These rules are provisional (awaiting business confirmation). Changes apply to this run only: AI Suggest uses them and the new layout keeps them, so the board checks it with the same rules.
           After a run, <b>Compare &amp; rules</b> shows which rule limits balance efficiency, when one does.
@@ -150,7 +159,7 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
         <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
           Assembly-chain part names: {derived.rules.assemblyPartNames.join(", ")} (fixed until the business confirms them).
         </p>
-      </section>
+      </details>
 
       <div>
         <section className={`${ui.card} min-w-0`} aria-labelledby="attendance-heading">

@@ -42,7 +42,7 @@ function WorkstationTable() {
         <table className="w-full text-sm">
           <thead>
             <tr>
-              {["WS", "Machine", "Operator", "Operations (support)", "Av", "Minute rule", "Load", "Status"].map((h) => <th key={h} scope="col" className={ui.th}>{h}</th>)}
+              {["WS", "Machine", "Operator", "Operations (support)", "Av", "Load", "Status"].map((h) => <th key={h} scope="col" className={ui.th}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -56,7 +56,6 @@ function WorkstationTable() {
                   <td className={ui.td}>{op ? `${names.get(op) ?? op} (${op})` : <span className="text-gray-500">unstaffed</span>}</td>
                   <td className={`${ui.td} text-xs`}>{w.assignOps.map((r) => r.seq).join(", ") || "—"}{w.supportOps.length > 0 ? ` (${w.supportOps.map((r) => r.seq).join(", ")})` : ""}</td>
                   <td className={`${ui.td} font-mono text-xs`}>{formatKpi("minutes", w.avMin)}</td>
-                  <td className={`${ui.td} text-xs`}>{m?.minuteCheck.valid ? "OK" : <span className="text-rose-700 dark:text-rose-300">Broken</span>}</td>
                   <td className={`${ui.td} font-mono text-xs`}>{formatKpi("load", m?.load ?? null)}</td>
                   <td className={`${ui.td} text-xs`}>{m?.controlStatus === "over" ? "Over UCL" : m?.controlStatus === "under" ? "Under LCL" : m?.controlStatus === "within" ? "Within" : "—"}</td>
                 </tr>

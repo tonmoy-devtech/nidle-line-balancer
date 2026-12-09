@@ -262,3 +262,20 @@ describe("Predicted bottleneck operations (KPI strip, simplification Phase 2)", 
     assert.deepEqual(predictedBottleneckSeqs(e), []);
   });
 });
+
+describe("Balance notes are listed apart from warnings (simplification)", () => {
+  const e = evaluateDocument(feasibleDoc());
+  const g = issueGroups(e);
+  const all = [...e.metrics.warnings, ...e.constraints.warnings];
+  it("every OVER_UCL / UNDER_LCL finding is a balance note, and only those", () => {
+    const expected = all.filter((w) => w.code === "OVER_UCL" || w.code === "UNDER_LCL");
+    assert.ok(expected.length > 0, "the fixture has control-limit findings");
+    assert.deepEqual(g.balanceNotes, expected);
+    assert.ok(![...g.warnings, ...g.info].some((w) => w.code === "OVER_UCL" || w.code === "UNDER_LCL"));
+  });
+  it("nothing is lost and the engine severities are unchanged", () => {
+    const nonErrors = all.filter((w) => w.severity !== "error");
+    assert.equal(g.warnings.length + g.info.length + g.balanceNotes.length, nonErrors.length);
+    assert.ok(g.balanceNotes.every((w) => (w.code === "OVER_UCL" ? w.severity === "warning" : w.severity === "info")));
+  });
+});

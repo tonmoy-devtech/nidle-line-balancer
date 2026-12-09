@@ -2,7 +2,7 @@
 // Everything the board shows, READ from the document and its engine
 // evaluation. Lookups and grouping only: no arithmetic, no formula.
 import type { LayoutEvaluation } from "../layoutEvaluation.ts";
-import { EPSILON } from "../lineBalancingConstants.ts";
+import { BALANCE_NOTE_CODES, EPSILON } from "../lineBalancingConstants.ts";
 import type {
   EngineWarning,
   MinuteViolation,
@@ -170,8 +170,11 @@ export interface IssueGroups {
   minuteViolations: MinuteViolation[];
   constraintErrors: EngineWarning[];
   metricErrors: EngineWarning[];
+  /** Warnings that need attention (balance notes excluded). */
   warnings: EngineWarning[];
   info: EngineWarning[];
+  /** Over UCL / under LCL per operation (BALANCE_NOTE_CODES), listed separately. */
+  balanceNotes: EngineWarning[];
   errorCount: number;
 }
 
@@ -179,12 +182,15 @@ export function issueGroups(evaluation: LayoutEvaluation): IssueGroups {
   const metricErrors = evaluation.metrics.warnings.filter((w) => w.severity === "error");
   const constraintErrors = evaluation.constraints.warnings.filter((w) => w.severity === "error");
   const rest = allWarnings(evaluation).filter((w) => w.severity !== "error");
+  const balanceNotes = rest.filter((w) => BALANCE_NOTE_CODES.has(w.code));
+  const other = rest.filter((w) => !BALANCE_NOTE_CODES.has(w.code));
   return {
     minuteViolations: evaluation.metrics.minuteViolations,
     constraintErrors,
     metricErrors,
-    warnings: rest.filter((w) => w.severity === "warning"),
-    info: rest.filter((w) => w.severity === "info"),
+    warnings: other.filter((w) => w.severity === "warning"),
+    info: other.filter((w) => w.severity === "info"),
+    balanceNotes,
     errorCount: metricErrors.length + constraintErrors.length,
   };
 }

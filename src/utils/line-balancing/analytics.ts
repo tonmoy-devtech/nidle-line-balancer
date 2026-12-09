@@ -4,6 +4,7 @@
 // engine runs.
 // Bar widths are display scaling only; every value shown is an engine value.
 import { applyEdit } from "./layoutEdits.ts";
+import { BALANCE_NOTE_CODES } from "./lineBalancingConstants.ts";
 import { evaluateDocument } from "./evaluationContext.ts";
 import type { LayoutEvaluation } from "./layoutEvaluation.ts";
 import type { KpiKey } from "./kpiFormat.ts";
@@ -101,6 +102,6 @@ export function settingsWhatIf(doc: Pick<LayoutDocument, "layout" | "rules" | "c
     after,
     feasibleBefore: before.feasible,
     feasibleAfter: after.feasible,
-    warningsAfter: after.metrics.warnings.filter((w) => w.severity !== "info").length + after.constraints.warnings.length,
+    warningsAfter: after.metrics.warnings.filter((w) => w.severity !== "info" && !BALANCE_NOTE_CODES.has(w.code)).length + after.constraints.warnings.length,
   };
 }
