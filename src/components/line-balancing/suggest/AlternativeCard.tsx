@@ -33,7 +33,6 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
         { key: "balanceEfficiencyPct", value: k.balanceEfficiencyPct },
         { key: "predictedLineEfficiencyPct", value: k.predictedLineEfficiencyPct },
         { key: "minSkillMargin", value: alt.skillFit?.minSkillMargin },
-        { key: "averagePerformance", value: alt.skillFit?.averagePerformance },
         { key: "historyBackedSharePct", value: null, text: formatShare(alt.skillFit?.historyBackedShare) },
         { key: "machineUtilizationPct", value: alt.machineUtilizationPct },
       ]
@@ -42,7 +41,6 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
     (key === "balanceEfficiencyPct" || key === "predictedLineEfficiencyPct") && typeof value === "number" && value > 100;
   const overPlanned = alt.evaluation?.metrics.warnings.find((w) => w.code === "LAYOUT_MP_EXCEEDS_PLANNED") ?? null;
   const overHundred = alt.evaluation?.metrics.warnings.filter((w) => w.code === "EFFICIENCY_ABOVE_100") ?? [];
-  const warnings = alt.evaluation ? alt.evaluation.constraints.warnings.length + alt.evaluation.metrics.warnings.filter((w) => w.severity !== "info").length : 0;
 
   return (
     <article className={`${ui.card} flex flex-col`} aria-label={alt.label}>
@@ -85,7 +83,6 @@ export default function AlternativeCard({ alt, target, canOpen, openDisabledReas
             {overHundred.map((w) => <li key={w.message}><AlertTriangle size={12} className="mr-1 inline" aria-hidden />{w.message}</li>)}
           </ul>
         )}
-        {alt.status === "ok" && <p className="text-xs text-gray-500 dark:text-gray-400">{warnings} engine warning{warnings === 1 ? "" : "s"} · support mode: minutes</p>}
         <OptimalityNote alt={alt} />
       </div>
 

@@ -145,7 +145,6 @@ src/
 - **One skill rule** (`utils/line-balancing/skillRule.ts`) for the board and AI Suggest: a missing skill record is an error everywhere, or allowed everywhere when the run's `allowMissingSkill` rule is on.
 - **Per-run rules:** the wizard's Resources step edits the provisional rules for one run; the layout keeps them. After AI Suggest, **Compare & rules** shows which rule limits Maximum Output's balance efficiency (`optimizer/ruleSensitivity.ts`).
 - **Optimality bounds:** `lowerBound` is now `outputUpperBound` (Max Output, a bound on predicted output) and `manpowerLowerBound` (Min Manpower). The Max Output badge is "proven" only when predicted output reaches its bound.
-- **Analytics:** the optimizer what-if (absent operators, machine counts) re-checks the current layout and re-optimises in the worker.
 - **Still open with the business before Phase 5:** the assembly-chain part names and the assumption that a machine-skill value is a performance ratio (assumption 1 below).
 
 ## Assumptions and limitations

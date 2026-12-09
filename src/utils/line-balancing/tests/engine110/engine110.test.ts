@@ -1,7 +1,7 @@
 // Engine 1.1.0: performance clipping and IoT outliers, efficiency > 100 %,
 // headcount and Layout MP > Planned MP, one NPT range, OB SMV change log and
 // master comparison, one skill rule, per-run rules, limiting-rule diagnosis,
-// per-objective optimality bounds, schema v3, resource what-if.
+// per-objective optimality bounds, schema v3.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { computeLayoutMetrics } from "../../layoutMetrics.ts";
@@ -19,7 +19,6 @@ import { optimizeMaxOutput } from "../../optimizer/objectives.ts";
 import { diagnoseLimitingRules, relaxationsFor } from "../../optimizer/ruleSensitivity.ts";
 import { resolveRuleOverrides, setRuleFlag, setRuleText, emptyRuleOverrides } from "../../wizard/ruleOverrides.ts";
 import { deriveWizard, initialWizardState, wizardReducer } from "../../wizard/wizardState.ts";
-import { resourceWhatIf } from "../../analytics.ts";
 import { optimizerInputForStyle } from "../../optimizer/optimizerInput.ts";
 import { LAYOUT_DOCUMENT_CODEC, readRecordText } from "../../../../services/line-balancing/storage/migrations.ts";
 import { LINE_BALANCING_DATASET as D } from "../../../../static-data/line-balancing/index.ts";
@@ -250,34 +249,3 @@ describe("Schema v3", () => {
     assert.equal(r.kind, "ok");
   });
 });
-
-describe("Resource what-if on the analytics page", () => {
-  it("marking a used operator absent makes the current layout infeasible and gives an input with the operator absent", () => {
-    const doc = feasibleDoc();
-    const used = doc.layout.workstations.find((w) => w.operator.trim() !== "")!.operator.trim();
-    const r = resourceWhatIf(doc, { absent: [used], machines: {} });
-    assert.ok(r.ok);
-    if (!r.ok) return;
-    assert.equal(r.currentAfter.feasible, false);
-    assert.ok(r.currentAfter.metrics.warnings.some((w) => w.code === "OPERATOR_UNAVAILABLE" && w.operatorId === used));
-    assert.equal(r.input.operators.find((o) => o.id === used)?.present, false);
-    assert.match(r.explanation[0] ?? "", /lose their operator/);
-  });
-  it("lowering a machine count below what the layout uses is reported", () => {
-    const doc = feasibleDoc();
-    const [mc, used] = Object.entries(computeUsed(doc))[0]!;
-    const r = resourceWhatIf(doc, { absent: [], machines: { [mc]: used - 1 } });
-    assert.ok(r.ok && !r.currentAfter.feasible && r.currentAfter.constraints.warnings.some((w) => w.code === "MACHINE_INVENTORY_EXCEEDED"));
-    assert.equal(r.ok && r.input.machineInventory[mc], used - 1);
-  });
-  it("no machine inventory in the snapshot → not available", () => {
-    const doc = { ...feasibleDoc(), context: { ...feasibleDoc().context, machineInventory: null } };
-    assert.equal(resourceWhatIf(doc, { absent: [], machines: {} }).ok, false);
-  });
-});
-
-function computeUsed(doc: ReturnType<typeof feasibleDoc>): Record<string, number> {
-  const r = resourceWhatIf(doc, { absent: [], machines: {} });
-  if (!r.ok) throw new Error(r.reason);
-  return r.currentAfter.constraints.machinesUsed;
-}

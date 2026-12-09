@@ -4,16 +4,27 @@ import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import { formatKpi, formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
 import type { RuleSensitivity } from "../../../utils/line-balancing/optimizer/ruleSensitivity.ts";
 
-const signed = (x: number | null, d: number) => (x === null ? "—" : `${x > 0 ? "+" : ""}${formatNumber(x, d)}`);
+/** Signed display; values that round to zero show as 0 (never "-0.0"). */
+const signed = (x: number | null, d: number) => {
+  if (x === null) return "—";
+  if (Math.abs(x) < 0.5 * 10 ** -d) return formatNumber(0, d);
+  return `${x > 0 ? "+" : ""}${formatNumber(x, d)}`;
+};
+
+/** Gain (percentage points) below which relaxing rules counts as "no effect". */
+const NO_EFFECT_PCT = 0.05;
 
 /**
  * Which provisional rule limits Maximum Output's balance efficiency. Every
  * number is the engine's evaluation of a re-run with that rule relaxed.
+ * Not shown at all when relaxing the rules gains nothing.
  */
 export default function LimitingRulePanel({ sensitivity, whereToChange }: { sensitivity: RuleSensitivity; whereToChange: string }) {
   const { baseline, relaxations, limiting } = sensitivity;
   const limit = relaxations.find((r) => r.key === limiting) ?? null;
   const all = relaxations.find((r) => r.key === "all") ?? null;
+  const allGains = all !== null && all.balanceGainPct !== null && all.balanceGainPct > NO_EFFECT_PCT;
+  if (!limit && !allGains) return null;
   return (
     <section className={`${ui.card} p-4`} aria-labelledby="limiting-rule-heading">
       <h2 id="limiting-rule-heading" className="flex items-center gap-2 text-sm font-semibold">
@@ -28,10 +39,8 @@ export default function LimitingRulePanel({ sensitivity, whereToChange }: { sens
           <b>{limit.label}</b> is the limiting rule: relaxing it from {limit.from} to {limit.to} raises balance efficiency by {signed(limit.balanceGainPct, 1)} points
           (to {formatKpi("balanceEfficiencyPct", limit.balanceEfficiencyPct)}). Change it for this run in {whereToChange}, or confirm it with the business.
         </p>
-      ) : all && all.balanceGainPct !== null && all.balanceGainPct > 0.05 ? (
-        <p className={`mt-2 ${ui.notice.info}`} role="status">No single rule limits balance on its own; relaxing all of them together gives {signed(all.balanceGainPct, 1)} points.</p>
       ) : (
-        <p className={`mt-2 ${ui.notice.ok}`} role="status">No provisional rule limits balance efficiency for this run.</p>
+        <p className={`mt-2 ${ui.notice.info}`} role="status">No single rule limits balance on its own; relaxing all of them together gives {signed(all?.balanceGainPct ?? null, 1)} points.</p>
       )}
       <div className={`mt-3 ${ui.tableWrap}`}>
         <table className="w-full min-w-[560px] text-xs">

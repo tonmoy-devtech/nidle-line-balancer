@@ -4,6 +4,7 @@ import * as ui from "../../common/uiClasses.ts";
 import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import { formatNumber } from "../../../utils/line-balancing/kpiFormat.ts";
 import { minimumManpower } from "../../../utils/line-balancing/lineBalancingCalculations.ts";
+import { MAX_EXPECTED_NPT_PCT } from "../../../utils/line-balancing/lineBalancingConstants.ts";
 import type { MasterData } from "../../../services/line-balancing/masterData.service.ts";
 import type { SettingField, WizardAction, WizardDerived, WizardState } from "../../../utils/line-balancing/wizard/wizardState.ts";
 import { defaultRuleText, type FlagRuleField, type NumericRuleField } from "../../../utils/line-balancing/wizard/ruleOverrides.ts";
@@ -25,7 +26,7 @@ const FIELDS: { field: SettingField; label: string; unit: string; hint?: string;
   { field: "targetOutputPerHour", label: "Target output", unit: "pcs/hr", hint: "Optional. Used by Minimum Manpower; if empty, it targets Maximum Output's predicted output." },
   { field: "targetEfficiencyPct", label: "Target efficiency", unit: "%" },
   { field: "balanceTolerancePct", label: "Balance tolerance", unit: "%" },
-  { field: "expectedNptPct", label: "Expected NPT", unit: "%", hint: "Applied only to predicted output (approved rule Q4). 0 to 10 %." },
+  { field: "expectedNptPct", label: "Expected NPT", unit: "%", hint: `Applied only to predicted output. 0 to ${MAX_EXPECTED_NPT_PCT} %.` },
 ];
 
 export default function ResourcesStep({ master, state, derived, dispatch, plannedMpAlert = false }: {
@@ -110,7 +111,7 @@ export default function ResourcesStep({ master, state, derived, dispatch, planne
         </div>
         <p className="px-4 pt-3 text-xs text-gray-600 dark:text-gray-300">
           These rules are provisional (awaiting business confirmation). Changes apply to this run only: AI Suggest uses them and the new layout keeps them, so the board checks it with the same rules.
-          After a run, <b>Compare &amp; rules</b> shows which rule limits balance efficiency.
+          After a run, <b>Compare &amp; rules</b> shows which rule limits balance efficiency, when one does.
         </p>
         <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
           {RULE_FIELDS.map(({ field, label, hint }) => {
