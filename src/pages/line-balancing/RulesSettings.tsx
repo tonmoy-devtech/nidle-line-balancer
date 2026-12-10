@@ -31,7 +31,6 @@ export default function RulesSettings() {
                 <th className="px-4 py-2 font-semibold">Rule</th>
                 <th className="px-4 py-2 font-semibold">Default</th>
                 <th className="px-4 py-2 font-semibold">Meaning</th>
-                <th className="px-4 py-2 font-semibold">Source</th>
               </tr>
             </thead>
             <tbody>
@@ -43,7 +42,6 @@ export default function RulesSettings() {
                   </td>
                   <td className="px-4 py-3 font-mono whitespace-nowrap">{value}</td>
                   <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{rule.meaning}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-gray-500 dark:text-gray-400">{rule.source}</td>
                 </tr>
               ))}
             </tbody>
