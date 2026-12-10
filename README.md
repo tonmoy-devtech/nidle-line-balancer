@@ -129,7 +129,8 @@ src/
   - M-SMV is a total for the whole section, scaled across its operations, always from the original OB SMV.
   - 0 means no override.
   - A negative value, refs that disagree, a value above the section total, or a section whose SMV total is 0 are all ignored, with a warning.
-- **Q2, potential output:** uses Layout MP. Planned MP only sets CL and R.MAN.
+- **Q2, potential output:** uses Layout MP. In the formulas, Planned MP only sets CL and R.MAN. It is also the reference for the manpower policy (below).
+- **Manpower policy:** a layout's headcount may differ from Planned MP only within the manpower allowance (default ± 5 %). See [Manpower policy](#manpower-policy).
 - **Q3, performance history:** needs at least 30 valid samples. Otherwise the operator's machine-type skill is used, then 100 %.
 - **Q4, Expected NPT %:** a manual setting, default 0, accepted range 0 ≤ NPT ≤ 10 (`MAX_EXPECTED_NPT_PCT`), the same in the settings inputs, the engine and the optimizer. It is applied only in F29.
 - **Combined minute rule (mandatory):** on every workstation and merged group, **Assigned + Support ≤ Available**, with Available > 0. Assigned ≤ Available and Support ≤ Available are each checked as well.
@@ -143,10 +144,37 @@ src/
 - **Warnings:** any balance / planned / predicted efficiency above 100 % raises `EFFICIENCY_ABOVE_100`; Layout MP (positions or people) above Planned MP raises `LAYOUT_MP_EXCEEDS_PLANNED`. Both show on the KPI strip and the AI Suggest cards.
 - **OB SMV edits** are saved in the change log (`obSmvChanged`, before → after). The Review page lists every OB SMV that differs from the style's master OB before approval.
 - **One skill rule** (`utils/line-balancing/skillRule.ts`) for the board and AI Suggest: a missing skill record is an error everywhere, or allowed everywhere when the run's `allowMissingSkill` rule is on.
-- **Per-run rules:** the wizard's Resources step edits the provisional rules for one run; the layout keeps them. After AI Suggest, the **Check rules** button in **Compare & rules** shows which rule limits Maximum Output's balance efficiency (`optimizer/ruleSensitivity.ts`). It runs only on demand, in the background worker (simplification Phase 3).
+- **Per-run rules:** the wizard's Resources step edits the provisional rules for one run; the layout keeps them. The manpower allowance is edited beside Planned MP; the other rules are under **Advanced: rules used**. The rule-sensitivity check (`optimizer/ruleSensitivity.ts`) is kept in the code but no longer shown in the UI.
 - **Minimum Manpower needs a target output** (simplification Phase 3). Without one it is **not run** (status `notRun`, shown as "Not run: no target output"). It no longer uses Maximum Output's predicted output as a target, which only repeated the Maximum Output layout at several times the cost.
 - **Optimality bounds:** `lowerBound` is now `outputUpperBound` (Max Output, a bound on predicted output) and `manpowerLowerBound` (Min Manpower). The Max Output badge is "proven" only when predicted output reaches its bound.
 - **Still open with the business before Phase 5:** the assembly-chain part names and the assumption that a machine-skill value is a performance ratio (assumption 1 below).
+
+## Manpower policy
+
+Planned MP is the **reference** manpower, not a fixed value. A layout's headcount must stay within the allowed range:
+
+> min = ⌈Planned MP × (1 − allowance)⌉, max = ⌊Planned MP × (1 + allowance)⌋
+
+| Planned MP | Allowance | Allowed people |
+|---|---|---|
+| 20 | ± 5 % | 19–21 |
+| 25 | ± 10 % | 23–27 |
+| 5 to 19 | ± 5 % | exactly Planned MP (no flexibility below 20) |
+
+- **One rule, one place:** the default `manpowerTolerance: 0.05` is in `DEFAULT_PROVISIONAL_RULES`; the range is computed only by `manpowerRange()` in `utils/line-balancing/manpowerPolicy.ts`. Each layout stores its allowance in its rules (schema v3, optional field).
+- **What is counted:** Layout MP **(people)**: one person per active operator unit (a merged group = 1, a half-time standalone workstation = 1, unstaffed positions count). Not Layout MP (positions), and not the number of named operators.
+- **Never adjusted:** no operator is ever added or removed to fit the range. Out of range is reported.
+- **Manual layouts:** a headcount outside the range is an error (`MANPOWER_BELOW_POLICY` / `MANPOWER_ABOVE_POLICY`), so the layout is not feasible and cannot be approved. An empty layout is not checked. Layouts saved before this rule (no allowance stored) are not checked, so their evaluation and approval are unchanged.
+- **Maximum Output** may use up to the maximum (capped by present operators). If the best layout needs fewer people than the minimum (more operators add no output, e.g. every machine of the bottleneck type is in use), it is reported with the limiting machine and the fixes (lower Planned MP, raise the allowance, add machines).
+- **Minimum Manpower** searches only inside the range and never rewrites Planned MP. When the target is not met, the message names the cause: the line cannot reach the target at any headcount, the line needs fewer people than the minimum, or the target needs more than the maximum.
+- **Best Skill Fit** keeps Maximum Output's station plan and headcount and the 95 % output floor. It takes the safer operator assignment only when the smallest skill margin is really larger, or equal without losing output; otherwise Maximum Output's assignment is kept.
+- **Where it is edited:** the wizard's **Manpower allowance (± %)** field beside Planned MP (0–50, default 5); the allowed range updates as you type. On the board the range follows Planned MP; the allowance is fixed per layout.
+
+## AI Suggest and settings screens (latest changes)
+- **Cards:** customer target, predicted output and **Meets Target / Below Target** (the engine's own `meetsTargetOutput` test); balance efficiency with **balance loss**; the manpower policy line; Maximum Output and Best Skill Fit smallest skill margins side by side, with a plain result line when there is no improvement; a one-line summary, with the full method and optimality note under **How it was computed**.
+- **No result:** the banner lists each cause and its fix, as stated by the engine.
+- **Target efficiency:** a valid value below 40 % (`TARGET_EFFICIENCY_PLAUSIBLE_MIN_PCT`) shows a non-blocking "unusually low" warning in the wizard and the Settings drawer. The accepted range (more than 0, at most 100) and every formula are unchanged.
+- The engine version stays **1.1.0** and the schema stays **v3**.
 
 ## Assumptions and limitations
 1. A machine-type skill value is treated as a performance ratio (SMV/CT). The NIDLE IoT code suggests this, but it isn't documented.
