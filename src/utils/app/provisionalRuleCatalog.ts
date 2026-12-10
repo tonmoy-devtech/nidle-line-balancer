@@ -64,6 +64,13 @@ export const PROVISIONAL_RULE_CATALOG: readonly RuleDescription[] = [
     source: "Phase 3",
     format: (r) => pct(r.bestFitAllowedOutputLoss),
   },
+  {
+    key: "manpowerTolerance",
+    name: "Manpower tolerance",
+    meaning: "Planned MP is the reference manpower. Every layout (AI Suggest and manual) must need between ⌈Planned MP × (1 − tolerance)⌉ and ⌊Planned MP × (1 + tolerance)⌋ people; e.g. 5 % gives 19–21 for Planned MP 20 and exactly 5 for Planned MP 5.",
+    source: "Manpower policy",
+    format: (r) => (r.manpowerTolerance === undefined ? "Not set" : `± ${pct(r.manpowerTolerance)}`),
+  },
 ];
 
 export function describeDefaultRules(): { rule: RuleDescription; value: string }[] {

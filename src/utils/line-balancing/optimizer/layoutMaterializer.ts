@@ -73,6 +73,7 @@ export function constraintContextFor(input: OptimizerInput, rules: ProvisionalRu
       allowMissingSkill: rules.allowMissingSkill ?? DEFAULT_CONSTRAINT_LIMITS.allowMissingSkill,
     },
     assemblyPartNames: new Set(rules.assemblyPartNames),
+    manpowerTolerance: rules.manpowerTolerance ?? null,
   };
 }
 

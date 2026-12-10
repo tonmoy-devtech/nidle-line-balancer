@@ -45,7 +45,10 @@ describe("Maximum Production Output — toy (docs/phase-3 §4.1)", () => {
 
 describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4.2)", () => {
   // All operators at 100 %, NPT 0: predicted = standard pace. Lower bound = ⌈T × 1.80 ÷ 60⌉.
-  const withTarget = (t: number) => toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: t } });
+  // These tests check the SALBP-1 search itself, so the manpower policy is
+  // widened (± 50 % around Planned MP 6 → 3–9) to never bind; the policy has its
+  // own tests (manpowerPolicy.test.ts).
+  const withTarget = (t: number) => toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: t }, rules: { manpowerTolerance: 0.5 } });
   it("target 100 → 4 operators, predicted 109.09; lower bound 3 → gap 1, not claimed minimal", () => {
     const a = optimizeMinManpower(withTarget(100));
     const k = kpis(a);
@@ -163,7 +166,10 @@ describe("Comparison table", () => {
     assert.ok(!table.some((r) => r.key === "styleSmv" || r.key === "targetCycle"), "identical / internal rows are not compared");
     const mp = table.find((r) => r.key === "manpower");
     assert.equal(mp?.values.maxOutput, alts[0]?.evaluation?.metrics.kpis.layoutMP);
-    assert.equal(mp?.values.minManpower, 4);
+    // Manpower policy: Planned MP 6 ± 5 % allows exactly 6, so Minimum Manpower
+    // uses 6 (4 would meet the target without the policy — see the toy tests above).
+    assert.equal(mp?.values.minManpower, alts[1]?.evaluation?.metrics.kpis.layoutMP);
+    assert.equal(mp?.values.minManpower, 6);
   });
   it("marks new Phase 3 KPIs as provisional", () => {
     assert.equal(table.find((r) => r.key === "machineUtilization")?.provisional, true);

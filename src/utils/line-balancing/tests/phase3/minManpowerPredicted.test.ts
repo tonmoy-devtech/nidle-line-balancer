@@ -44,22 +44,26 @@ describe("Trouser regression — planned 102, predicted 87.9, target 100", () =>
     assert.equal(a.evaluation && meetsTargetOutput(a.evaluation, 100), true);
     assert.ok((kk?.layoutMP ?? 0) >= (a.optimality.manpowerLowerBound ?? Infinity));
   });
-  it("never claims a proven minimum above the lower bound", () => {
+  it("never claims a proven minimum above the fewest operators allowed (lower bound, but not below the policy minimum)", () => {
     const a = optimizeMinManpower(trouser(100));
     const used = a.evaluation?.metrics.kpis.layoutMP ?? 0;
-    assert.equal(a.optimality.provenOptimal, used === a.optimality.manpowerLowerBound);
+    // Manpower policy (Planned MP 20 ± 5 % → 19–21): the fewest allowed is max(lower bound, 19).
+    assert.equal(a.optimality.provenOptimal, used === Math.max(a.optimality.manpowerLowerBound ?? 0, 19));
     if (!a.optimality.provenOptimal) assert.match(a.optimality.note, /\(gap \d+\)\. Not proven minimal/);
   });
 });
 
 describe("Target not achievable", () => {
-  it("Trouser at 200 pcs/hr: infeasible, no layout, with the best predicted output found", () => {
+  it("Trouser at 200 pcs/hr: above what the line can produce (not the policy), no layout, with the reason and fix", () => {
     const a = optimizeMinManpower(trouser(200));
     assert.equal(a.status, "infeasible");
     assert.equal(a.layout, null);
     assert.equal(a.optimality.provenOptimal, false);
-    assert.match(a.reason ?? "", /not achievable with the available resources/);
-    assert.match(a.reason ?? "", /Best predicted output found: \d+\.\d{2} pcs\/hr with \d+ operators/);
+    // Even unlimited operators cannot reach 200: the DNLS machines are all in use at the bottleneck.
+    assert.match(a.reason ?? "", /^Target 200\.00 pcs\/hr is above what this line can produce: the best layout reaches \d+\.\d{2} pcs\/hr with \d+ people/);
+    assert.match(a.reason ?? "", /all 3 DNLS machines are in use at the bottleneck/);
+    assert.match(a.reason ?? "", /To fix it: lower the target to \d+\.\d{2} pcs\/hr or less, or add DNLS machines\./);
+    assert.match(a.reason ?? "", /This is not caused by the manpower policy \(allowed 19–21 people \(Planned MP 20 ± 5 %\)\)\./);
   });
   it("an operation with no qualified present operator makes any target unachievable", () => {
     const base = toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: 50 } });

@@ -18,6 +18,7 @@ export default function NumberField({
   readOnly,
   help,
   note,
+  warn,
 }: {
   id: string;
   label: string;
@@ -29,11 +30,14 @@ export default function NumberField({
   help?: ReactNode;
   /** Engine finding about this value (shown under the field). */
   note?: ReactNode;
+  /** Non-blocking warning for the CURRENT typed text (updates while typing; never blocks a commit). */
+  warn?: (text: string) => string | null;
 }) {
   const [text, setText] = useState(shown(value));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const descId = useId();
+  const warning = !error && warn ? warn(text) : null;
   useEffect(() => {
     if (!pending) setText(shown(value));
   }, [value, pending]);
@@ -82,6 +86,7 @@ export default function NumberField({
       )}
       <div id={descId} className="mt-1 space-y-0.5 text-[11px]">
         {error && <p className="text-rose-700 dark:text-rose-300" role="alert">{error} Nothing was changed.</p>}
+        {warning && <p className="text-amber-700 dark:text-amber-300" role="status">{warning}</p>}
         {!error && help && <p className="text-gray-500 dark:text-gray-400">{help}</p>}
         {note}
       </div>

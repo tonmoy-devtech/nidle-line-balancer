@@ -44,6 +44,13 @@ export const DEFAULT_EXPECTED_NPT_PCT = 0;
 export const MAX_EXPECTED_NPT_PCT = 10;
 
 /**
+ * Plausibility only (not validation): a valid Target efficiency below this is
+ * shown with a non-blocking "unusually low" warning. Never changes a value,
+ * a formula or what may be saved, run or approved.
+ */
+export const TARGET_EFFICIENCY_PLAUSIBLE_MIN_PCT = 40;
+
+/**
  * Per-operation control-limit findings (workload above UCL / below LCL). They
  * describe balance, not a broken rule, so the UI lists them as "balance notes"
  * apart from real warnings. Their engine severity is unchanged.

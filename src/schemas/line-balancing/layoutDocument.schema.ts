@@ -130,6 +130,7 @@ const rules = z
     maxPartsPerWorkstation: num,
     bestFitAllowedOutputLoss: num,
     allowMissingSkill: z.boolean().optional(),
+    manpowerTolerance: num.optional(),
   })
   .strict();
 

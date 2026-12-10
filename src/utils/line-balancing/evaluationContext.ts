@@ -42,6 +42,9 @@ export function evaluationContextFor(doc: ContextSource): ConstraintContext {
       allowMissingSkill: doc.rules.allowMissingSkill ?? DEFAULT_CONSTRAINT_LIMITS.allowMissingSkill,
     },
     assemblyPartNames: new Set(doc.rules.assemblyPartNames),
+    // Manpower policy: a layout stored before the rule has no tolerance and is
+    // not checked (its evaluation and approval behaviour stay as they were).
+    manpowerTolerance: doc.rules.manpowerTolerance ?? null,
   };
 }
 

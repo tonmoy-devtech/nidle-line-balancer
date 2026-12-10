@@ -4,14 +4,15 @@ import Drawer from "./Drawer.tsx";
 import NumberField from "../board/NumberField.tsx";
 import { useBoard } from "../board/BoardInteraction.tsx";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
-import { checkSettingField, SETTING_FIELD_DEFS, type SettingField } from "../../../utils/line-balancing/fieldParsing.ts";
+import { checkSettingField, settingFieldWarning, SETTING_FIELD_DEFS, type SettingField } from "../../../utils/line-balancing/fieldParsing.ts";
 import * as ui from "../../common/uiClasses.ts";
 import { MAX_EXPECTED_NPT_PCT } from "../../../utils/line-balancing/lineBalancingConstants.ts";
 import type { LayoutSettings, SupportMode } from "../../../types/pre-production/lineBalancing.types.ts";
+import { describeManpowerRange, manpowerRange } from "../../../utils/line-balancing/manpowerPolicy.ts";
 
 /** Help text for this drawer; order, labels and units come from SETTING_FIELD_DEFS. */
 const HELP: Record<SettingField, string> = {
-  plannedMP: "Sets CL, UCL/LCL and R.MAN. A whole number; never rounded.",
+  plannedMP: "Reference manpower: sets CL, UCL/LCL and R.MAN, and the manpower policy range. A whole number; never rounded.",
   targetOutputPerHour: "Optional (empty = none). Used by takt time, Minimum MP and Minimum Manpower (not run without it).",
   targetEfficiencyPct: "More than 0 and at most 100.",
   balanceTolerancePct: "Sets UCL / LCL. At least 0 and below 100.",
@@ -25,6 +26,13 @@ export default function SettingsDrawer() {
   const s = ed.doc.layout.settings;
   const readOnly = !ed.editable;
   const settingWarnings = ed.evaluation.metrics.warnings.filter((w) => ["INVALID_PLANNED_MP", "INVALID_TOLERANCE", "INVALID_EFFICIENCY", "INVALID_TARGET_OUTPUT", "INVALID_NPT", "UNUSED_PLANNED_MP"].includes(w.code));
+  const allowed = manpowerRange(s.plannedMP, ed.doc.rules.manpowerTolerance);
+  const policyText = allowed
+    ? `Allowed manpower: ${describeManpowerRange(allowed)}. A layout outside it is an error and cannot be approved. ` +
+      "The ± allowance is the one chosen beside Planned MP when this layout was created."
+    : ed.doc.rules.manpowerTolerance === undefined
+      ? "No manpower policy: this layout was saved before the rule, so its headcount is not checked."
+      : "Allowed manpower: set a valid Planned MP to see it.";
   const setMode = (mode: SupportMode) => mode !== s.supportMode && board.perform({ kind: "updateSettings", patch: { supportMode: mode } }, `Support mode set to ${mode === "pcs" ? "pieces" : "minutes"}`);
   return (
     <Drawer title="Line settings" subtitle={readOnly ? "Read-only" : "Each change is one undo step. The KPIs recalculate immediately."} onClose={board.closeDrawer}>
@@ -39,8 +47,10 @@ export default function SettingsDrawer() {
           readOnly={readOnly}
           onCommit={(v) => board.perform({ kind: "updateSettings", patch: { [field]: v } as Partial<LayoutSettings> }, `${label} set to ${v === null ? "none" : v}`)}
           help={help}
+          warn={(t) => settingFieldWarning(field, t)}
         />
       ))}
+      <p className={`text-xs ${ui.notice.info}`}>{policyText}</p>
       <fieldset>
         <legend className="mb-1 text-xs font-semibold text-gray-600 dark:text-gray-300">Support mode</legend>
         {readOnly ? (

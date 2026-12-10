@@ -17,7 +17,7 @@ import { LINE_BALANCING_DATASET as D } from "../../../../static-data/line-balanc
 import { evaluateLayout } from "../../layoutEvaluation.ts";
 import { buildPrecedenceGraph } from "../../precedence.ts";
 import { WarningCollector } from "../../lineBalancingValidation.ts";
-import { createSession, generateAlternatives, optimizeMaxOutput, realize, regroupUnits, type OptimizerSession } from "../../optimizer/objectives.ts";
+import { createSession, generateAlternatives, optimizeMaxOutput, optimizeMinManpower, realize, regroupUnits, type OptimizerSession } from "../../optimizer/objectives.ts";
 import { bottleneckAssignment } from "../../optimizer/operatorAssignment.ts";
 import { constraintContextFor } from "../../optimizer/layoutMaterializer.ts";
 import { optimizerInputForStyle } from "../../optimizer/optimizerInput.ts";
@@ -122,8 +122,16 @@ describe("Polo Shirt, 18 operations, MP 5, target 50, NPT 0 (reported scenario)"
     assert.ok((kpis(maxOutput)?.predictedBottleneckWorkload ?? Infinity) < 2.0025 - 1e-6);
   });
 
-  it("Minimum Manpower uses the TARGET, not Planned MP: meets 50 pcs/hr with fewer operators than before", () => {
-    assertValidLayout(minManpower, input5, "minManpower");
+  it("Minimum Manpower stays within the manpower policy: Planned MP 5 ± 5 % allows exactly 5, so 50 pcs/hr is reported infeasible", () => {
+    assert.equal(minManpower.status, "infeasible");
+    assert.equal(minManpower.layout, null);
+    assert.match(minManpower.reason ?? "", /infeasible under the current manpower policy \(allowed 5 people \(Planned MP 5 ± 5 %\)\)/);
+  });
+
+  it("with a policy wide enough (± 50 % → 3–7) Minimum Manpower meets 50 pcs/hr with fewer operators than before", () => {
+    const wide = { ...input5, rules: { manpowerTolerance: 0.5 } };
+    const minManpower = optimizeMinManpower(wide);
+    assertValidLayout(minManpower, wide, "minManpower");
     assert.ok(predicted(minManpower) >= 50 - 1e-9);
     const mp = kpis(minManpower)?.layoutMP ?? 99;
     assert.ok(mp > 5, "may exceed Planned MP 5 (5 operators cannot reach 50)");
@@ -269,13 +277,23 @@ describe("Maximum Output — bottleneck-aware decisions end to end", () => {
   });
 
   it("an extra operator that cannot help (one machine, one operation) legitimately gives no improvement", () => {
-    const one = (n: number) => toyInput(n, { ob: [row(1, "Only", "Assembly", "SNLS", 1)], machineInventory: { SNLS: 1 } });
+    // Planned MP 2 ± 50 % → 1–3 people: the policy allows leaving the spare operator unused.
+    const one = (n: number) => toyInput(n, { ob: [row(1, "Only", "Assembly", "SNLS", 1)], machineInventory: { SNLS: 1 }, rules: { manpowerTolerance: 0.5 } });
     const a1 = optimizeMaxOutput(one(1));
     const a2 = optimizeMaxOutput(one(2));
     assertValidLayout(a1, one(1), "N=1");
     assertValidLayout(a2, one(2), "N=2");
     assert.ok(Math.abs(predicted(a2) - predicted(a1)) < 1e-9);
     assert.equal(kpis(a2)?.layoutMP, 1, "the spare operator is not used");
+  });
+
+  it("…but under the default policy (Planned MP 2 ± 5 % → exactly 2) the 1-person layout is reported, not padded", () => {
+    const a2 = optimizeMaxOutput(toyInput(2, { ob: [row(1, "Only", "Assembly", "SNLS", 1)], machineInventory: { SNLS: 1 } }));
+    assert.equal(a2.status, "infeasible");
+    assert.equal(a2.layout, null);
+    assert.equal(a2.reason, "Planned MP 2 ± 5 % needs at least 2 people, but this line can use only 1: more operators add no output " +
+      "(the only SNLS machine is in use at the bottleneck \"Only\"). To fix it: lower Planned MP to 1 (allowed 1), " +
+      "raise the Manpower allowance to 50 % or add SNLS machines. No operator was added to make it fit.");
   });
 
   it("bottleneck splitting: with a second machine the extra operator splits the operation (60 → 120)", () => {

@@ -16,10 +16,12 @@ const ws = (doc: LayoutDocument, id: string) => doc.layout.workstations.find((w)
 describe("Phase 4d — batch edit (atomic, one undo step)", () => {
   it("applies edits in order and concatenates effects", () => {
     const base = deepFreeze(allFeaturesDoc().layout);
-    const r = applyEdit(base, { kind: "batch", label: "t", edits: [
-      { kind: "setDevice", wsId: "ws-1", deviceId: "A" },
-      { kind: "moveOperation", seq: 4, fromWsId: "ws-5", toWsId: "ws-1" },
-    ] });
+    const r = applyEdit(base, {
+      kind: "batch", label: "t", edits: [
+        { kind: "setDevice", wsId: "ws-1", deviceId: "A" },
+        { kind: "moveOperation", seq: 4, fromWsId: "ws-5", toWsId: "ws-1" },
+      ]
+    });
     assert.ok(r.ok);
     if (!r.ok) return;
     assert.equal(r.layout.workstations[0]!.deviceId, "A");
@@ -29,10 +31,12 @@ describe("Phase 4d — batch edit (atomic, one undo step)", () => {
 
   it("is all or nothing: a refused step refuses the batch and names it", () => {
     const base = deepFreeze(allFeaturesDoc().layout);
-    const r = applyEdit(base, { kind: "batch", label: "Bulk", edits: [
-      { kind: "setDevice", wsId: "ws-1", deviceId: "A" },
-      { kind: "setDevice", wsId: "nope", deviceId: "B" },
-    ] });
+    const r = applyEdit(base, {
+      kind: "batch", label: "Bulk", edits: [
+        { kind: "setDevice", wsId: "ws-1", deviceId: "A" },
+        { kind: "setDevice", wsId: "nope", deviceId: "B" },
+      ]
+    });
     assert.equal(r.ok, false);
     if (!r.ok) assert.match(r.reason, /Bulk: step 2 of 2 was refused, so nothing was changed/);
     assert.equal(applyEdit(base, { kind: "batch", label: "x", edits: [] }).ok, false);
@@ -40,11 +44,13 @@ describe("Phase 4d — batch edit (atomic, one undo step)", () => {
 
   it("is one undo step, and undo restores the complete document", () => {
     const s0 = initEditor(allFeaturesDoc());
-    const s1 = apply(s0, edit({ kind: "batch", label: "t", edits: [
-      { kind: "unassignOperation", seq: 1, wsId: "ws-1" },
-      { kind: "assignOperation", seq: 1, wsId: "ws-2" },
-      { kind: "moveOperation", seq: 4, fromWsId: "ws-5", toWsId: "ws-1" },
-    ] }));
+    const s1 = apply(s0, edit({
+      kind: "batch", label: "t", edits: [
+        { kind: "unassignOperation", seq: 1, wsId: "ws-1" },
+        { kind: "assignOperation", seq: 1, wsId: "ws-2" },
+        { kind: "moveOperation", seq: 4, fromWsId: "ws-5", toWsId: "ws-1" },
+      ]
+    }));
     assert.equal(s1.past.length, 1);
     const back = apply(s1, { type: "undo" });
     assert.deepStrictEqual(back.doc, s0.doc);
@@ -171,10 +177,12 @@ describe("Phase 4d — typed ASN / Sup lists (D8)", () => {
     const r = listEdits(doc.layout, 2, "assign", "3, 6");
     assert.ok(r.ok && r.edit);
     if (!r.ok || !r.edit) return;
-    assert.deepEqual(r.edit, { kind: "batch", label: "ASN WS of operation 2", edits: [
-      { kind: "unassignOperation", seq: 2, wsId: "ws-2" },
-      { kind: "assignOperation", seq: 2, wsId: "ws-6" },
-    ] });
+    assert.deepEqual(r.edit, {
+      kind: "batch", label: "ASN WS of operation 2", edits: [
+        { kind: "unassignOperation", seq: 2, wsId: "ws-2" },
+        { kind: "assignOperation", seq: 2, wsId: "ws-6" },
+      ]
+    });
     const applied = applyEdit(doc.layout, r.edit);
     assert.ok(applied.ok);
     const same = listEdits(doc.layout, 2, "assign", "3,2");
