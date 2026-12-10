@@ -4,7 +4,7 @@
 // for settings (phase-4d-3-plan E2 = the 4c wizard rules). Never rounds,
 // clamps or defaults.
 import { isFiniteNumber, isPercentBelowHundred, isPositivePercentUpToHundred, isValidNptPct } from "./lineBalancingValidation.ts";
-import { MAX_EXPECTED_NPT_PCT } from "./lineBalancingConstants.ts";
+import { MAX_EXPECTED_NPT_PCT, TARGET_EFFICIENCY_PLAUSIBLE_MIN_PCT } from "./lineBalancingConstants.ts";
 
 export type Parsed = { ok: true; value: number | null } | { ok: false; error: string };
 
@@ -85,4 +85,20 @@ export function checkSettingField(field: SettingField, text: string): Parsed {
       if (n === null || !isValidNptPct(n) || negZero) return { ok: false, error: `Expected NPT must be between 0 and ${MAX_EXPECTED_NPT_PCT} %.` };
       return { ok: true, value: n };
   }
+}
+
+/** The one wording of the low Target efficiency warning. */
+export const TARGET_EFFICIENCY_LOW_WARNING = `Target efficiency is unusually low. Did you mean ${TARGET_EFFICIENCY_PLAUSIBLE_MIN_PCT}%?`;
+
+/**
+ * Non-blocking plausibility warning for a setting's typed text, or null.
+ * Only for a VALID value (an invalid one already shows its validation error):
+ * Target efficiency > 0 and < 40 % → TARGET_EFFICIENCY_LOW_WARNING. It never
+ * changes the value and never blocks saving, AI Suggest or approval.
+ */
+export function settingFieldWarning(field: SettingField, text: string): string | null {
+  if (field !== "targetEfficiencyPct") return null;
+  const r = checkSettingField(field, text);
+  if (!r.ok || r.value === null) return null;
+  return r.value < TARGET_EFFICIENCY_PLAUSIBLE_MIN_PCT ? TARGET_EFFICIENCY_LOW_WARNING : null;
 }

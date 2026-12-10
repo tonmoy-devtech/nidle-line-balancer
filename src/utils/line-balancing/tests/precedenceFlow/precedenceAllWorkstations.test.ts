@@ -222,7 +222,13 @@ describe("Reproduced invalid AI Suggest layouts (captured before the fix) are no
       const e = evaluateLayout(layout, constraintContextFor(input, resolveRules(input.rules)));
       assert.equal(e.feasible, false);
       const errors = [...e.metrics.warnings, ...e.constraints.warnings].filter((w) => w.severity === "error");
-      assert.ok(errors.length > 0 && errors.every((w) => w.code === "PRECEDENCE_VIOLATION"), errors.map((w) => w.code).join(","));
+      // Captured before the manpower policy: the old Minimum Manpower ignored
+      // Planned MP (T-Shirt: 15 planned, fewer used), so that layout ALSO breaks
+      // the policy now. Apart from that, precedence is still the only error.
+      const policy = errors.filter((w) => w.code === "MANPOWER_BELOW_POLICY" || w.code === "MANPOWER_ABOVE_POLICY");
+      assert.equal(policy.length > 0, r.objective === "minManpower", policy.map((w) => w.message).join(" "));
+      const others = errors.filter((w) => !policy.includes(w));
+      assert.ok(others.length > 0 && others.every((w) => w.code === "PRECEDENCE_VIOLATION"), others.map((w) => w.code).join(","));
       assert.deepEqual(pairs(layout), EXPECTED_PAIRS[r.name]);
       assert.deepEqual(backwardFlows(layout), EXPECTED_PAIRS[r.name]);
       assert.ok(notFeasible(e), "approval is blocked");

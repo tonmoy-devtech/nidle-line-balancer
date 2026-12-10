@@ -3,6 +3,10 @@
 // labels come only from OptimalityNote (D13), the Min Manpower target is read
 // from the engine's values (D10), explanations are grouped, never rewritten.
 import type { Explanation, ExplanationScope, LayoutAlternative, OptimizerInput } from "../../types/pre-production/lineBalancingOptimizer.types.ts";
+import { meetsTargetOutput } from "./optimizer/objectives.ts";
+import { EPSILON } from "./lineBalancingConstants.ts";
+import { resolveRules } from "./optimizer/provisionalRules.ts";
+import { manpowerRange, type ManpowerRange } from "./manpowerPolicy.ts";
 
 export type LabelTone = "proven" | "heuristic" | "exact" | "none";
 
@@ -33,7 +37,54 @@ export function minManpowerTarget(input: Pick<OptimizerInput, "settings">): MinM
   return typed === null ? { kind: "none" } : { kind: "entered", value: typed };
 }
 
-export const EXPLANATION_GROUPS: { scope: ExplanationScope; title: string }[] = [
+/**
+ * Customer target status for one alternative card. "meets"/"below" use the
+ * engine's own target test (`meetsTargetOutput`, the rule Minimum Manpower is
+ * held to), so a card never disagrees with the optimizer. A comparison only.
+ */
+export type TargetStatus =
+  | { kind: "noTarget"; predicted: number | null }
+  | { kind: "meets" | "below"; target: number; predicted: number | null };
+
+export function targetStatus(alt: Pick<LayoutAlternative, "status" | "evaluation">, target: MinManpowerTarget): TargetStatus {
+  const predicted = alt.evaluation?.metrics.kpis.predictedOutput ?? null;
+  if (target.kind === "none") return { kind: "noTarget", predicted };
+  const meets = alt.status === "ok" && alt.evaluation !== null && meetsTargetOutput(alt.evaluation, target.value);
+  return { kind: meets ? "meets" : "below", target: target.value, predicted };
+}
+
+/**
+ * Max Output's and Best Skill Fit's smallest skill margins, side by side.
+ * `outcome` is a comparison with the engine's tie tolerance (the same EPSILON
+ * Best Skill Fit uses to prefer the safer assignment); null when either side
+ * has no margin to compare.
+ */
+export interface SkillMarginComparison {
+  maxOutput: number | null;
+  bestSkillFit: number | null;
+  outcome: "improved" | "same" | "lower" | null;
+}
+
+export function skillMarginComparison(alternatives: readonly LayoutAlternative[]): SkillMarginComparison | null {
+  const find = (o: LayoutAlternative["objective"]) => alternatives.find((a) => a.objective === o && a.status === "ok");
+  const max = find("maxOutput");
+  const best = find("bestSkillFit");
+  if (!max || !best) return null;
+  const maxOutput = max.skillFit?.minSkillMargin ?? null;
+  const bestSkillFit = best.skillFit?.minSkillMargin ?? null;
+  let outcome: SkillMarginComparison["outcome"] = null;
+  if (maxOutput !== null && bestSkillFit !== null) {
+    outcome = bestSkillFit > maxOutput + EPSILON ? "improved" : bestSkillFit < maxOutput - EPSILON ? "lower" : "same";
+  }
+  return { maxOutput, bestSkillFit, outcome };
+}
+
+/** The manpower policy range the run was computed with (its Planned MP and resolved rules). */
+export function suggestManpowerRange(input: Pick<OptimizerInput, "settings" | "rules">): ManpowerRange | null {
+  return manpowerRange(input.settings.plannedMP, resolveRules(input.rules).manpowerTolerance);
+}
+
+export const EXPLANATION_GROUPS:{ scope: ExplanationScope; title: string }[] = [
   { scope: "layout", title: "Layout summary" },
   { scope: "diagnosis", title: "Diagnosis" },
   { scope: "workstation", title: "Workstations" },
@@ -61,4 +112,18 @@ export function betterObjectives(
   const best = row.better === "higher" ? Math.max(...values) : Math.min(...values);
   if (values.every((v) => v === best)) return [];
   return present.filter((o) => row.values[o] === best);
+}
+
+/**
+ * When no objective has a layout: the causes to name in the banner, read from
+ * the engine's own reasons. Maximum Output and Minimum Manpower each state a
+ * cause and a fix; Best Skill Fit only depends on Maximum Output, so it adds
+ * nothing. Identical reasons are listed once. A selection, never rewritten.
+ */
+export function noResultCauses(alternatives: readonly LayoutAlternative[]): string[] {
+  if (alternatives.length === 0 || alternatives.some((a) => a.status === "ok")) return [];
+  const reasons = alternatives
+    .filter((a) => a.objective !== "bestSkillFit" && a.status === "infeasible" && a.reason)
+    .map((a) => a.reason as string);
+  return [...new Set(reasons)];
 }

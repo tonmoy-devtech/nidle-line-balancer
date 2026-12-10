@@ -13,6 +13,8 @@ export const DEFAULT_PROVISIONAL_RULES: Readonly<ProvisionalRules> = Object.free
   maxPartsPerWorkstation: DEFAULT_CONSTRAINT_LIMITS.maxPartsPerWorkstation,
   bestFitAllowedOutputLoss: 0.05,
   allowMissingSkill: DEFAULT_CONSTRAINT_LIMITS.allowMissingSkill,
+  // Manpower policy: headcount may differ from Planned MP by at most 5 % (manpowerPolicy.ts).
+  manpowerTolerance: 0.05,
 });
 
 export function resolveRules(overrides: Partial<ProvisionalRules> | undefined): ProvisionalRules {

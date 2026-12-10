@@ -1,7 +1,7 @@
 import type { Dispatch } from "react";
 import { Shirt } from "lucide-react";
 import * as ui from "../../common/uiClasses.ts";
-import { formatKpi } from "../../../utils/line-balancing/kpiFormat.ts";
+import { formatNumber, KPI_DEFINITIONS } from "../../../utils/line-balancing/kpiFormat.ts";
 import { nameError, type WizardAction, type WizardState } from "../../../utils/line-balancing/wizard/wizardState.ts";
 import type { MasterData } from "../../../services/line-balancing/masterData.service.ts";
 
@@ -45,7 +45,7 @@ export default function StyleLineStep({ master, state, dispatch, hasMachineOverr
                 <span className="min-w-0">
                   <span className="block font-semibold text-gray-900 dark:text-gray-100">{s.item}</span>
                   <span className="block text-xs text-gray-500 dark:text-gray-400">{s.styleNo} · {s.buyer}</span>
-                  <span className="mt-1 block text-xs text-gray-600 dark:text-gray-300">{s.operationCount} operations · Style SMV {formatKpi("styleSmv", s.styleSmv)}</span>
+                  <span className="mt-1 block text-xs text-gray-600 dark:text-gray-300">{s.operationCount} operations · Style SMV {formatNumber(s.styleSmv, 2)} {KPI_DEFINITIONS.styleSmv.unit}</span>
                 </span>
               </button>
             );

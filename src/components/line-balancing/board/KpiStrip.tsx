@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
 import { formatKpi, formatNumber, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
 import { issueGroups, outputNullReason, predictedBottleneckSeqs } from "../../../utils/line-balancing/board/boardSelectors.ts";
+import { manpowerRange, manpowerStatus } from "../../../utils/line-balancing/manpowerPolicy.ts";
 
 const WARN_TEXT = "text-amber-700 dark:text-amber-300";
 
@@ -65,6 +66,11 @@ export default function KpiStrip() {
   /** Times per piece on this strip: 2 decimals (display only). */
   const minPc = (v: number | null) => (v === null ? "—" : `${formatNumber(v, 2)} min/pc`);
   const positionsDiffer = Math.abs(k.layoutMP - k.layoutPeople) > 1e-9;
+  // Manpower policy: the same range the engine checks (doc.rules); a layout stored before the rule has none.
+  const policyUnset = doc.rules.manpowerTolerance === undefined;
+  const allowed = manpowerRange(k.plannedMP, doc.rules.manpowerTolerance);
+  const policy = allowed && k.layoutPeople > 0 ? manpowerStatus(k.layoutPeople, allowed) : null;
+  const allowedText = allowed ? (allowed.min === allowed.max ? `${allowed.min}` : `${allowed.min}–${allowed.max}`) : null;
   const predictedSeqs = predictedBottleneckSeqs(evaluation);
 
   const tiles: Tile[] = [
@@ -72,9 +78,16 @@ export default function KpiStrip() {
       key: "manpower",
       label: "Manpower",
       value: `${k.layoutPeople} ${k.layoutPeople === 1 ? "person" : "persons"}`,
-      sub: `of ${k.plannedMP ?? "—"} planned${positionsDiffer ? ` · ${formatNumber(k.layoutMP, 2)} positions` : ""}`,
-      formula: "People on the line: each active workstation = 1 person, a merged group = 1. Compared with Planned MP.",
-      warn: overPlanned ? "Higher than Planned MP." : null,
+      sub: `of ${k.plannedMP ?? "—"} planned${allowedText ? ` · allowed ${allowedText}` : policyUnset ? " · no manpower policy (older layout)" : ""}${positionsDiffer ? ` · ${formatNumber(k.layoutMP, 2)} positions` : ""}`,
+      formula: [
+        "People on the line: each active workstation = 1 person, a merged group = 1. Compared with Planned MP.",
+        allowed
+          ? `Manpower policy: ${allowedText} people allowed (Planned MP ${allowed.plannedMP} ± ${+(allowed.tolerance * 100).toFixed(2)} %). Outside it is an error and blocks approval.`
+          : policyUnset ? "This layout was saved before the manpower policy, so its headcount is not checked against it." : "Set a valid Planned MP to see the allowed range.",
+      ],
+      warn: policy === "below" ? `Below the manpower policy minimum (${allowed?.min}): approval is blocked.`
+        : policy === "above" ? `Above the manpower policy maximum (${allowed?.max}): approval is blocked.`
+        : overPlanned ? (policy === "within" ? "Higher than Planned MP, within the manpower policy." : "Higher than Planned MP.") : null,
     },
     {
       key: "predictedOutput",

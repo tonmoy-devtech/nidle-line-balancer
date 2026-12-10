@@ -232,7 +232,10 @@ export type WarningCode =
   | "SKILL_BELOW_THRESHOLD"
   | "MISSING_SKILL_DATA"
   | "MAX_OPERATIONS_PER_WORKSTATION"
-  | "MAX_PARTS_PER_WORKSTATION";
+  | "MAX_PARTS_PER_WORKSTATION"
+  // Manpower policy (controlled flexibility around Planned MP)
+  | "MANPOWER_BELOW_POLICY"
+  | "MANPOWER_ABOVE_POLICY";
 
 export interface EngineWarning {
   code: WarningCode;

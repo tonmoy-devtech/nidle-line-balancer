@@ -8,10 +8,10 @@
 import { DEFAULT_PROVISIONAL_RULES, resolveRules } from "../optimizer/provisionalRules.ts";
 import type { ProvisionalRules } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
 
-export type NumericRuleField = "minSkillPerformance" | "maxOperationsPerWorkstation" | "maxPartsPerWorkstation" | "bestFitAllowedOutputLoss";
+export type NumericRuleField = "minSkillPerformance" | "maxOperationsPerWorkstation" | "maxPartsPerWorkstation" | "bestFitAllowedOutputLoss" | "manpowerTolerance";
 export type FlagRuleField = "enforceTraining" | "allowMissingSkill";
 
-export const NUMERIC_RULE_FIELDS: readonly NumericRuleField[] = ["minSkillPerformance", "maxOperationsPerWorkstation", "maxPartsPerWorkstation", "bestFitAllowedOutputLoss"];
+export const NUMERIC_RULE_FIELDS: readonly NumericRuleField[] = ["minSkillPerformance", "maxOperationsPerWorkstation", "maxPartsPerWorkstation", "bestFitAllowedOutputLoss", "manpowerTolerance"];
 export const FLAG_RULE_FIELDS: readonly FlagRuleField[] = ["enforceTraining", "allowMissingSkill"];
 
 export interface RuleOverrides {
@@ -23,7 +23,17 @@ export interface RuleOverrides {
 
 export const emptyRuleOverrides = (): RuleOverrides => ({ text: {}, flags: {} });
 
-export const defaultRuleText = (field: NumericRuleField): string => String(DEFAULT_PROVISIONAL_RULES[field]);
+/**
+ * Manpower allowance: typed as a PERCENT beside Planned MP (5 = ± 5 %), stored
+ * in the rules as a share (0.05) like every other tolerance. Display only.
+ */
+export const MANPOWER_ALLOWANCE_MAX_PCT = 50;
+const shareToPercentText = (share: number): string => String(+(share * 100).toFixed(6));
+
+export const defaultRuleText = (field: NumericRuleField): string =>
+  field === "manpowerTolerance"
+    ? shareToPercentText(DEFAULT_PROVISIONAL_RULES.manpowerTolerance ?? 0)
+    : String(DEFAULT_PROVISIONAL_RULES[field]);
 export const defaultRuleFlag = (field: FlagRuleField): boolean => DEFAULT_PROVISIONAL_RULES[field] ?? false;
 
 /** One typed numeric rule → value, or an error. Never rounds or clamps. */
@@ -41,6 +51,12 @@ export function checkRuleField(field: NumericRuleField, text: string): { ok: tru
     case "bestFitAllowedOutputLoss":
       if (!(Number.isFinite(n) && n >= 0 && n < 1)) return { ok: false, error: "A share from 0 to below 1 (0.05 = 5 %)." };
       return { ok: true, value: n };
+    case "manpowerTolerance":
+      // Typed in percent (5 = ± 5 %); the rule keeps the share (0.05).
+      if (!(Number.isFinite(n) && n >= 0 && n <= MANPOWER_ALLOWANCE_MAX_PCT)) {
+        return { ok: false, error: `Manpower allowance is a percentage from 0 to ${MANPOWER_ALLOWANCE_MAX_PCT} (5 = ± 5 % around Planned MP).` };
+      }
+      return { ok: true, value: n / 100 };
   }
 }
 
@@ -77,6 +93,15 @@ export function setRuleText(o: RuleOverrides, field: NumericRuleField, text: str
   if (text.trim() === defaultRuleText(field)) delete next[field];
   else next[field] = text;
   return { ...o, text: next };
+}
+
+/**
+ * "Defaults" in Advanced: rules used. The manpower allowance is edited beside
+ * Planned MP, not in Advanced, so resetting the advanced rules keeps it.
+ */
+export function resetAdvancedRules(o: RuleOverrides): RuleOverrides {
+  const allowance = o.text.manpowerTolerance;
+  return allowance === undefined ? emptyRuleOverrides() : { text: { manpowerTolerance: allowance }, flags: {} };
 }
 
 export function setRuleFlag(o: RuleOverrides, field: FlagRuleField, value: boolean): RuleOverrides {

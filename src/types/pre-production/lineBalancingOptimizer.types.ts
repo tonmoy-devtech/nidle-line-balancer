@@ -33,6 +33,14 @@ export interface ProvisionalRules {
    * layouts and AI Suggest. Optional so documents stored before schema v3 stay valid.
    */
   allowMissingSkill?: boolean;
+  /**
+   * Manpower policy: a layout's headcount (Layout MP people) may differ from
+   * Planned MP by at most this share (0.05 = 5 %), giving the integer range
+   * ⌈P × (1 − t)⌉ … ⌊P × (1 + t)⌋ (see manpowerPolicy.ts). Optional so documents
+   * stored before the rule stay valid; a stored layout without it is not
+   * checked against the policy.
+   */
+  manpowerTolerance?: number;
 }
 
 export interface OptimizerOperator {
@@ -52,7 +60,7 @@ export interface OptimizerInput {
   machineInventory: Record<string, number>;
   /** Master-data helper machine types (in addition to FREE_TYPES). */
   helperMachineTypes: string[];
-  /** plannedMP = operators to use (Max Output / Best Fit); targetOutputPerHour drives Min Manpower. */
+  /** plannedMP = reference manpower; every objective stays within its manpower policy range. targetOutputPerHour drives Min Manpower. */
   settings: LayoutSettings;
   rules?: Partial<ProvisionalRules>;
   /** Cap on engine evaluations per local-search run (default 200). */
@@ -127,6 +135,11 @@ export interface OptimalityNote {
   /** Min Manpower only: no layout with fewer operators can reach the target's predicted output (operators). */
   manpowerLowerBound: number | null;
   note: string;
+  /**
+   * One short sentence for the AI Suggest card (same engine numbers as `note`);
+   * `method` and `note` stay the full record. Absent when there is no layout.
+   */
+  summary?: string;
 }
 
 export interface SkillFitSummary {

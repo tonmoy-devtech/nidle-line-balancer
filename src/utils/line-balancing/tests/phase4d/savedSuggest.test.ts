@@ -205,16 +205,20 @@ describe("Phase 4d-5 — replaceLayout (D13)", () => {
     assert.equal(evaluationFingerprint(evaluateDocument({ ...doc, layout: r.layout })), evaluationFingerprint(alt.evaluation!));
   });
 
-  it("H1: the alternative's planned MP is applied and stated; the board then equals the card", () => {
-    const { doc, alt } = docAndOtherAlternative(false);
+  it("H1 (manpower policy): every alternative carries the document's Planned MP, so applying never rewrites it", () => {
+    // Planned MP is the reference manpower: Minimum Manpower no longer stamps
+    // its own N as Planned MP, so no style yields an alternative with another one.
+    assert.throws(() => docAndOtherAlternative(false), /no style with a suitable pair/);
+    const { doc, alt } = docAndOtherAlternative();
+    assert.equal(alt.layout!.settings.plannedMP, doc.layout.settings.plannedMP);
     const r = applyEdit(doc.layout, replaceWith(alt));
     assert.ok(r.ok);
     if (!r.ok) return;
-    assert.equal(r.layout.settings.plannedMP, alt.layout!.settings.plannedMP);
-    assert.match(r.effects.map((e) => e.message).join(" "), new RegExp(`Planned MP set to ${alt.layout!.settings.plannedMP} \\(was ${doc.layout.settings.plannedMP}\\)`));
+    assert.equal(r.layout.settings.plannedMP, doc.layout.settings.plannedMP);
+    assert.doesNotMatch(r.effects.map((e) => e.message).join(" "), /Planned MP set to/);
     assert.equal(evaluationFingerprint(evaluateDocument({ ...doc, layout: r.layout })), evaluationFingerprint(alt.evaluation!));
     const s = applySummary(doc.layout, alt.layout!);
-    assert.deepEqual([s.current.plannedMP, s.next.plannedMP], [doc.layout.settings.plannedMP, alt.layout!.settings.plannedMP]);
+    assert.deepEqual([s.current.plannedMP, s.next.plannedMP], [doc.layout.settings.plannedMP, doc.layout.settings.plannedMP]);
   });
 
   it("refuses an alternative computed for different operations", () => {

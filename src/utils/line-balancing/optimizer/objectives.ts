@@ -9,7 +9,7 @@
 //     engine + constraints + minute rule); only feasible candidates are kept.
 import { evaluateLayout, type LayoutEvaluation } from "../layoutEvaluation.ts";
 import { minimumManpower } from "../lineBalancingCalculations.ts";
-import { nptFraction } from "../lineBalancingValidation.ts";
+import { normalizeMcType, nptFraction } from "../lineBalancingValidation.ts";
 import { EPSILON, PERCENT } from "../lineBalancingConstants.ts";
 import type { LayoutInput } from "../../../types/pre-production/lineBalancing.types.ts";
 import type {
@@ -51,6 +51,7 @@ import {
 import { machineUtilizationPct, skillFitSummary } from "./layoutSummaries.ts";
 import { explainAlternative } from "./explanations.ts";
 import type { ConstraintContext } from "../layoutConstraints.ts";
+import { describeManpowerRange, manpowerRange, manpowerStatus, tolerancePctText, type ManpowerRange } from "../manpowerPolicy.ts";
 
 export const OBJECTIVE_LABELS: Record<OptimizationObjective, string> = {
   maxOutput: "Maximum Production Output",
@@ -63,7 +64,16 @@ export interface OptimizerSession {
   rules: ProvisionalRules;
   graph: TaskGraph;
   ctx: AssignmentContext;
+  /**
+   * Context for search candidates: every hard constraint EXCEPT the manpower
+   * policy (intermediate plans — e.g. a one-station first attempt — are far
+   * outside it; the policy is a property of the final result, not of each step).
+   */
   constraintContext: ConstraintContext;
+  /** Context for a final result: the search context + the manpower policy (= the stored document's). */
+  finalContext: ConstraintContext;
+  /** Allowed headcount around Planned MP; null when Planned MP or the tolerance is invalid. */
+  manpower: ManpowerRange | null;
   maxEvaluations: number;
   evaluations: number;
   /** regroupUnits results by plan (multi-starts often build identical plans). */
@@ -89,7 +99,9 @@ export function createSession(input: OptimizerInput): OptimizerSession | { reaso
     rules,
     graph,
     ctx: createAssignmentContext(graph, input, rules),
-    constraintContext: constraintContextFor(input, rules),
+    constraintContext: { ...constraintContextFor(input, rules), manpowerTolerance: null },
+    finalContext: constraintContextFor(input, rules),
+    manpower: manpowerRange(input.settings.plannedMP, rules.manpowerTolerance),
     maxEvaluations: input.maxEvaluations ?? DEFAULT_MAX_EVALUATIONS,
     evaluations: 0,
     regroupMemo: new Map(),
@@ -585,12 +597,30 @@ function finish(
 ): LayoutAlternative {
   // Final guard: a generated layout must never break a hard constraint.
   if (!c.evaluation.feasible) return infeasible(objective, "Internal guard: candidate is not feasible.", session);
+  // Manpower policy guard: the result is re-evaluated with the policy (the
+  // document's own context). Outside the range it is reported, never adjusted.
+  const evaluation = evaluateLayout(c.layout, session.finalContext);
+  if (!evaluation.feasible) {
+    const policy = evaluation.constraints.warnings.find((w) => w.code === "MANPOWER_BELOW_POLICY" || w.code === "MANPOWER_ABOVE_POLICY");
+    const r = session.manpower;
+    if (policy?.code === "MANPOWER_BELOW_POLICY" && r) {
+      // The best layout cannot use as many people as the policy requires.
+      const people = evaluation.metrics.kpis.layoutPeople;
+      const limit = limitingMachine(session, evaluation);
+      return infeasible(objective,
+        `Planned MP ${r.plannedMP} ± ${tolerancePctText(r.tolerance)} needs at least ${r.min} people, but this line can use only ${people}: ` +
+        `${noMoreOutput(limit)}.${belowMinimumFixes(people, r, limit)} No operator was added to make it fit.`, session);
+    }
+    return infeasible(objective, policy
+      ? `Outside the manpower policy: ${policy.message} No operator was added or removed to make it fit.`
+      : "Internal guard: candidate is not feasible.", session);
+  }
   const alt: LayoutAlternative = {
     objective, label: OBJECTIVE_LABELS[objective], status: "ok", reason: null,
-    plan: c.plan, assignment: c.assignment.assignment, layout: c.layout, evaluation: c.evaluation,
+    plan: c.plan, assignment: c.assignment.assignment, layout: c.layout, evaluation,
     optimality,
-    skillFit: skillFitSummary(session.input, session.rules, c.layout, c.evaluation),
-    machineUtilizationPct: machineUtilizationPct(session.input, c.evaluation),
+    skillFit: skillFitSummary(session.input, session.rules, c.layout, evaluation),
+    machineUtilizationPct: machineUtilizationPct(session.input, evaluation),
     explanations: [], decisions,
     stats: { evaluations: session.evaluations, movesAccepted: accepted },
   };
@@ -598,13 +628,114 @@ function finish(
   return alt;
 }
 
-/** Maximum Production Output with N = Planned MP operators (capped by present operators). */
+/** " Manpower policy: 19–21 people (Planned MP 20 ± 5 %); this layout needs 21." — empty without a range. */
+function policyNote(session: OptimizerSession, c: Candidate): string {
+  const r = session.manpower;
+  return r === null ? "" : ` Manpower policy: ${describeManpowerRange(r)}; this layout needs ${c.evaluation.metrics.kpis.layoutPeople}.`;
+}
+
+// ── Failure messages: name the real cause and the fix (display text only) ──
+
+/**
+ * The machine type that stops more operators from adding output: a bottleneck
+ * operation's machine whose every unit on the line is already in use. Null
+ * when no machine type is exhausted there (then skill / operators limit it).
+ */
+function limitingMachine(session: OptimizerSession, evaluation: LayoutEvaluation): { mcType: string; text: string } | null {
+  const b = evaluation.metrics.kpis.predictedBottleneckWorkload;
+  if (b === null) return null;
+  const owned = new Map(Object.entries(session.input.machineInventory).map(([mc, n]) => [normalizeMcType(mc), n]));
+  const used = new Map(Object.entries(evaluation.constraints.machinesUsed).map(([mc, n]) => [normalizeMcType(mc), n]));
+  for (const op of evaluation.metrics.operations) {
+    if (op.predictedWorkload === null || Math.abs(op.predictedWorkload - b) > EPSILON) continue;
+    const task = session.graph.tasks.get(op.seq);
+    if (!task || task.isFree) continue;
+    const mc = normalizeMcType(task.mcType);
+    const have = owned.get(mc);
+    if (have !== undefined && (used.get(mc) ?? 0) >= have) {
+      const which = have === 1 ? `the only ${mc} machine is` : `all ${have} ${mc} machines are`;
+      return { mcType: mc, text: `${which} in use at the bottleneck "${task.operation}"` };
+    }
+  }
+  return null;
+}
+
+/** "(all 3 DNLS machines are in use …)" or a plain reason when no machine type is exhausted. */
+const noMoreOutput = (limit: { text: string } | null): string =>
+  `more operators add no output${limit ? ` (${limit.text})` : " with these machines and operators"}`;
+
+/**
+ * Ways to let a headcount of `people` fit a range that starts above it: the
+ * largest lower Planned MP whose range holds it, the smallest whole-percent
+ * allowance (≤ 50 %) that reaches it, and more of the limiting machine.
+ */
+function belowMinimumFixes(people: number, r: ManpowerRange, limit: { mcType: string } | null): string {
+  const fixes: string[] = [];
+  for (let p = r.plannedMP - 1; p >= 1; p--) {
+    const x = manpowerRange(p, r.tolerance);
+    if (x && x.min <= people && people <= x.max) {
+      fixes.push(`lower Planned MP to ${p} (allowed ${x.min === x.max ? x.min : `${x.min}–${x.max}`})`);
+      break;
+    }
+  }
+  for (let pct = Math.ceil(r.tolerance * 100 - EPSILON); pct <= 50; pct++) {
+    const x = manpowerRange(r.plannedMP, pct / 100);
+    if (x && x.min <= people) {
+      if (pct / 100 > r.tolerance + EPSILON) fixes.push(`raise the Manpower allowance to ${pct} %`);
+      break;
+    }
+  }
+  if (limit) fixes.push(`add ${limit.mcType} machines`);
+  if (fixes.length === 0) return "";
+  const text = fixes.length === 1 ? fixes[0]! : `${fixes.slice(0, -1).join(", ")} or ${fixes[fixes.length - 1]}`;
+  return ` To fix it: ${text}.`;
+}
+
+/** Why no headcount can be checked: Planned MP or the tolerance is invalid. */
+const NO_MANPOWER_RANGE =
+  "Planned MP must be a whole number of at least 1 and the manpower tolerance between 0 and 0.5, so the manpower policy range can be set.";
+
+/** The policy range, or the reason the objective cannot run within it (present operators below the minimum). */
+function policyRange(session: OptimizerSession): ManpowerRange | { reason: string } {
+  const range = session.manpower;
+  if (range === null) return { reason: NO_MANPOWER_RANGE };
+  const present = session.input.operators.filter((o) => o.present).length;
+  if (present < range.min) {
+    return { reason: `Infeasible under the current manpower policy: only ${present} operators are present, but the policy needs at least ${range.min} (allowed ${describeManpowerRange(range)}). No operator was added to make it fit.` };
+  }
+  return range;
+}
+
+const inPolicy = (session: OptimizerSession, c: Candidate): boolean =>
+  session.manpower === null || manpowerStatus(c.evaluation.metrics.kpis.layoutPeople, session.manpower) === "within";
+
+/**
+ * Maximum Production Output. Planned MP is the reference: it may use up to the
+ * manpower policy maximum (⌊Planned MP × (1 + tolerance)⌋, capped by present
+ * operators), never more; a result below the policy minimum is reported, not padded.
+ */
 export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
   const objective: OptimizationObjective = "maxOutput";
   const session = createSession(input);
   if ("reason" in session) return infeasible(objective, session.reason);
+  const range = policyRange(session);
+  if ("reason" in range) return infeasible(objective, range.reason, session);
   const present = input.operators.filter((o) => o.present).length;
-  const n = Math.min(Math.floor(input.settings.plannedMP), present);
+  return maxOutputSearch(session, objective, Math.min(range.max, present));
+}
+
+/**
+ * Maximum Output with at most exactly `operators` operators (no policy
+ * widening). Minimum Manpower uses it for each N it tries.
+ */
+export function optimizeMaxOutputWithOperators(input: OptimizerInput, operators: number): LayoutAlternative {
+  const objective: OptimizationObjective = "maxOutput";
+  const session = createSession(input);
+  if ("reason" in session) return infeasible(objective, session.reason);
+  return maxOutputSearch(session, objective, operators);
+}
+
+function maxOutputSearch(session: OptimizerSession, objective: OptimizationObjective, n: number): LayoutAlternative {
   if (!(n >= 1)) return infeasible(objective, "Planned MP must be at least 1 and operators must be present.", session);
 
   const smv = session.graph.styleSmv;
@@ -638,7 +769,10 @@ export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
   for (const start of starts) {
     const log = [...start.decisions];
     const result = improveMaxOutput(session, start.candidate, n, log, budget);
-    if (!improved || betterForMaxOutput(result.best, improved)) {
+    // A start whose result is within the manpower policy beats one outside it
+    // (choosing among results, never changing one); otherwise best output wins.
+    const policyFit = improved ? Number(inPolicy(session, result.best)) - Number(inPolicy(session, improved)) : 0;
+    if (!improved || policyFit > 0 || (policyFit === 0 && betterForMaxOutput(result.best, improved))) {
       improved = result.best;
       decisions = log;
       accepted = result.accepted;
@@ -649,7 +783,13 @@ export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
   const upper = predictedOutputUpperBound(session, n);
   const predictedOut = improved.evaluation.metrics.kpis.predictedOutput;
   const proven = upper !== null && predictedOut !== null && predictedOut >= upper - TARGET_TOLERANCE;
+  const summary = upper === null
+    ? "Estimated best output (no ceiling: an operation has no qualified operator)."
+    : proven
+      ? `Proven best: reaches the ${upper.toFixed(2)} pcs/hr ceiling for ${n} operators.`
+      : `Estimated best output. Ceiling for ${n} operators: ${upper.toFixed(2)} pcs/hr.`;
   return finish(session, objective, improved, decisions, {
+    summary,
     method: "Estimated: RPW station construction + binary search on cycle + greedy merging + exact bottleneck operator assignment + best-improvement local search (incl. regrouping stations among operators).",
     provenOptimal: proven,
     outputUpperBound: upper,
@@ -659,7 +799,8 @@ export function optimizeMaxOutput(input: OptimizerInput): LayoutAlternative {
       : `Predicted output ${predictedOut === null ? "—" : predictedOut.toFixed(2)} pcs/hr; it can never exceed ${upper.toFixed(2)} pcs/hr with ${n} operators ` +
         `(every operation at its fastest qualified operator, after NPT). ` +
         (proven ? "It reaches that bound: proven optimal." : "Not proven optimal unless it reaches that bound.") +
-        ` Standard-pace potential output: ${((n * 60) / smv).toFixed(2)} pcs/hr (reference).`,
+        ` Standard-pace potential output: ${((n * 60) / smv).toFixed(2)} pcs/hr (reference).` +
+        policyNote(session, improved),
   }, accepted);
 }
 
@@ -737,11 +878,15 @@ export function optimizeMinManpower(input: OptimizerInput): LayoutAlternative {
   if (target === null) return infeasible(objective, MIN_MANPOWER_NEEDS_TARGET, undefined, "notRun");
   const session = createSession(input);
   if ("reason" in session) return infeasible(objective, session.reason);
+  const range = policyRange(session);
+  if ("reason" in range) return infeasible(objective, range.reason, session);
   const effPct = input.settings.targetEfficiencyPct;
   if (!(target > 0)) return infeasible(objective, "The target output must be greater than 0.", session);
   if (!(effPct > 0 && effPct <= PERCENT)) return infeasible(objective, "Target efficiency must be between 0 and 100 %.", session);
 
   const meets = (c: Candidate) => meetsTargetOutput(c.evaluation, target);
+  // Manpower policy: never below the minimum (nor above the maximum) — Planned MP is the reference.
+  const within = (c: Candidate) => inPolicy(session, c);
   const lb = predictedManpowerLowerBound(session, target);
   const f5 = minimumManpower(session.graph.styleSmv, target, effPct);
   if (lb === null) return infeasible(objective, `Target ${target.toFixed(2)} pcs/hr is not achievable: at least one operation has no qualified, present operator.`, session);
@@ -751,22 +896,27 @@ export function optimizeMinManpower(input: OptimizerInput): LayoutAlternative {
 
   // 1) Direct construction at that cycle with maximal merging.
   const attempt = attemptAtCycle(session, cycle, null);
-  let best: Candidate | null = "candidate" in attempt && meets(attempt.candidate) ? attempt.candidate : null;
+  let best: Candidate | null = "candidate" in attempt && meets(attempt.candidate) && within(attempt.candidate) ? attempt.candidate : null;
   let decisions: BuildDecision[] = best && "candidate" in attempt ? [...attempt.decisions] : [];
   let accepted = 0;
   let method = "RPW construction at the standard cycle for the target + maximal merging + exact bottleneck assignment + absorb local search";
+  // Best predicted output seen WITHIN the policy (reported when the target is not met).
   let bestSeen: { predicted: number; operators: number } | null = null;
-  if ("candidate" in attempt) {
+  if ("candidate" in attempt && within(attempt.candidate)) {
     bestSeen = { predicted: attempt.candidate.evaluation.metrics.kpis.predictedOutput ?? 0, operators: attempt.candidate.evaluation.metrics.kpis.layoutMP };
   }
 
   // 2) SALBP-1 via repeated SALBP-2: Max Output (which maximises PREDICTED output)
   //    for N = lower bound, +1, … — the first N whose predicted output meets the
   //    target. Stops when extra operators are no longer used (saturation).
+  //    N runs only over the manpower policy range; Planned MP stays the reference
+  //    (it is not rewritten to N), so the result carries the document's Planned MP.
   const present = input.operators.filter((o) => o.present).length;
-  const upper = best ? best.evaluation.metrics.kpis.layoutMP - 1 : present;
-  for (let n = Math.max(1, lb); n <= upper; n++) {
-    const alt = optimizeMaxOutput({ ...input, settings: { ...input.settings, plannedMP: n }, maxEvaluations: MIN_MANPOWER_STEP_EVALUATIONS });
+  const top = Math.min(range.max, present);
+  const first = Math.max(1, lb, range.min);
+  const upper = best ? Math.min(top, best.evaluation.metrics.kpis.layoutMP - 1) : top;
+  for (let n = first; n <= upper; n++) {
+    const alt = optimizeMaxOutputWithOperators({ ...input, maxEvaluations: MIN_MANPOWER_STEP_EVALUATIONS }, n);
     session.evaluations += alt.stats.evaluations;
     if (alt.status !== "ok" || !alt.plan || !alt.assignment || !alt.layout || !alt.evaluation) continue;
     const predictedHere = alt.evaluation.metrics.kpis.predictedOutput ?? 0;
@@ -775,16 +925,56 @@ export function optimizeMinManpower(input: OptimizerInput): LayoutAlternative {
       best = { plan: alt.plan, assignment: { assignment: alt.assignment, maxCycle: 0, minMargin: 0 }, layout: alt.layout, evaluation: alt.evaluation };
       decisions = [...alt.decisions];
       accepted = alt.stats.movesAccepted;
-      method = `Maximum Output search repeated for N = ${Math.max(1, lb)}…${n} operators (SALBP-1 via SALBP-2); the first N whose predicted output meets the target is used`;
+      method = `Maximum Output search repeated for N = ${first}…${n} operators (SALBP-1 via SALBP-2, within the manpower policy); the first N whose predicted output meets the target is used`;
       break;
     }
     if (alt.evaluation.metrics.kpis.layoutMP < n - EPSILON) break; // more operators would not be used
   }
   if (!best) {
-    const seen = bestSeen ? ` Best predicted output found: ${bestSeen.predicted.toFixed(2)} pcs/hr with ${bestSeen.operators} operators.` : "";
-    return infeasible(objective,
-      `Target ${target.toFixed(2)} pcs/hr is not achievable with the available resources (present, qualified operators and the line's machines).${seen}`,
-      session);
+    // Name the real cause (display only; the search above is unchanged): the
+    // line's own limit, people above the policy maximum, or below its minimum.
+    // Two extra Maximum Output searches WITHOUT the policy measure the line.
+    const unbounded = { ...input, rules: { ...input.rules, manpowerTolerance: undefined }, maxEvaluations: MIN_MANPOWER_STEP_EVALUATIONS };
+    const measure = (n: number): LayoutAlternative | null => {
+      if (n < 1) return null;
+      const a = optimizeMaxOutputWithOperators(unbounded, n);
+      session.evaluations += a.stats.evaluations;
+      return a.status === "ok" && a.evaluation ? a : null;
+    };
+    const atTop = measure(top);
+    const atAll = present > top ? measure(present) : atTop;
+    const out = (a: LayoutAlternative | null) => a?.evaluation?.metrics.kpis.predictedOutput ?? null;
+    const people = (a: LayoutAlternative) => a.evaluation?.metrics.kpis.layoutPeople ?? 0;
+    const reaches = (a: LayoutAlternative | null) => a !== null && out(a) !== null && (out(a) as number) >= target - TARGET_TOLERANCE;
+    const allowed = `allowed ${describeManpowerRange(range)}`;
+    const t = `Target ${target.toFixed(2)} pcs/hr`;
+    let reason: string;
+    if (atAll && !reaches(atAll)) {
+      // 1) The line itself cannot reach the target, whatever the headcount.
+      const limit = limitingMachine(session, atAll.evaluation as LayoutEvaluation);
+      const best = Math.floor((out(atAll) as number) * 100) / 100;
+      reason = `${t} is above what this line can produce: the best layout reaches ${best.toFixed(2)} pcs/hr with ${people(atAll)} people, ` +
+        `and ${noMoreOutput(limit)}. To fix it: lower the target to ${best.toFixed(2)} pcs/hr or less${limit ? `, or add ${limit.mcType} machines` : ""}. ` +
+        `This is not caused by the manpower policy (${allowed}).`;
+    } else if (atTop && reaches(atTop) && people(atTop) < range.min) {
+      // 2) The line meets the target, but with fewer people than the policy minimum.
+      const limit = limitingMachine(session, atTop.evaluation as LayoutEvaluation);
+      reason = `${t} is infeasible under the current manpower policy (${allowed}): this line meets it with ${people(atTop)} people, ` +
+        `fewer than the policy minimum ${range.min}, because ${noMoreOutput(limit)}.${belowMinimumFixes(people(atTop), range, limit)} No operator was added to make it fit.`;
+    } else if (atAll && reaches(atAll)) {
+      // 3) More operators than the policy maximum (or than are present) are needed.
+      const fewer = top < range.max ? ` Only ${present} operators are present.` : "";
+      const bound = lb > top ? ` Even with every operation at its fastest qualified operator it needs at least ${lb} operators.` : "";
+      const seen = bestSeen ? ` Best within the policy: ${bestSeen.predicted.toFixed(2)} pcs/hr with ${bestSeen.operators} operators.` : "";
+      reason = `${t} is infeasible under the current manpower policy (${allowed}): it needs more operators than the policy allows.${bound}${seen}${fewer} ` +
+        "To fix it: raise Planned MP or the Manpower allowance. Manpower was not increased beyond the policy to reach it.";
+    } else {
+      const seen = bestSeen
+        ? ` Best predicted output within the policy: ${bestSeen.predicted.toFixed(2)} pcs/hr with ${bestSeen.operators} operators.`
+        : " No feasible layout was found within the policy range.";
+      reason = `${t} is infeasible under the current manpower policy (${allowed}).${seen} Manpower was not increased beyond the policy to reach it.`;
+    }
+    return infeasible(objective, reason, session);
   }
 
   let improved = true;
@@ -796,7 +986,7 @@ export function optimizeMinManpower(input: OptimizerInput): LayoutAlternative {
       const plan = moveAbsorb(session, current.plan, i, cycle);
       if (!plan) continue;
       const c = realize(session, plan);
-      if (c && c.evaluation.feasible && meets(c) && c.evaluation.metrics.kpis.layoutMP < current.evaluation.metrics.kpis.layoutMP - EPSILON) {
+      if (c && c.evaluation.feasible && meets(c) && within(c) && c.evaluation.metrics.kpis.layoutMP < current.evaluation.metrics.kpis.layoutMP - EPSILON) {
         best = c;
         accepted += 1;
         decisions.push({ kind: "shift", detail: "absorbed a light station into stations with spare cycle" });
@@ -807,15 +997,28 @@ export function optimizeMinManpower(input: OptimizerInput): LayoutAlternative {
   }
   const used = best.evaluation.metrics.kpis.layoutMP;
   const predictedOut = best.evaluation.metrics.kpis.predictedOutput ?? 0;
-  const proven = Math.abs(used - lb) <= EPSILON;
+  // Fewest operators allowed: the predicted-output lower bound, but never below the policy minimum.
+  const floorN = Math.max(lb, range.min);
+  const proven = Math.abs(used - floorN) <= EPSILON;
+  const summary = proven
+    ? (floorN > lb
+      ? `${used} operators = the manpower policy minimum (the target alone needs at least ${lb}).`
+      : `${used} operators = proven minimum for the target.`)
+    : `${used} operators; at least ${floorN} needed (gap ${used - floorN}).`;
   return finish(session, objective, best, decisions, {
+    summary,
     method: `Estimated: ${method}.`,
     provenOptimal: proven,
     outputUpperBound: null,
     manpowerLowerBound: lb,
     note: `Predicted output ${predictedOut.toFixed(2)} ≥ target ${target.toFixed(2)} pcs/hr. ` +
-      (proven ? `Uses ${used} operators = predicted-output lower bound (${lb}): proven minimum.`
-        : `Uses ${used} operators; predicted-output lower bound is ${lb} (gap ${used - lb}). Not proven minimal.`) +
+      (proven
+        ? (floorN > lb
+          ? `Uses ${used} operators = the manpower policy minimum: proven minimum within the policy.`
+          : `Uses ${used} operators = predicted-output lower bound (${lb}): proven minimum.`)
+        : `Uses ${used} operators; predicted-output lower bound is ${lb} and the policy minimum ${range.min}, so the fewest allowed is ${floorN} (gap ${used - floorN}). Not proven minimal.`) +
+      ` Manpower policy: ${describeManpowerRange(range)}.` +
+      (lb < range.min ? ` Without the policy the target might be met with fewer operators (predicted-output lower bound ${lb}); the policy minimum ${range.min} applies.` : "") +
       ` Minimum MP at ${effPct} % efficiency = ${f5 ?? "—"} (reference only; not a valid bound when operators exceed that efficiency).`,
   }, accepted);
 }
@@ -826,7 +1029,9 @@ export function optimizeBestSkillFit(input: OptimizerInput, reference: LayoutAlt
   const session = createSession(input);
   if ("reason" in session) return infeasible(objective, session.reason);
   if (reference.status !== "ok" || !reference.plan || !reference.evaluation || !reference.assignment) {
-    return infeasible(objective, "Needs a feasible Maximum Output layout as the reference.", session);
+    return infeasible(objective,
+      "Not available: Best Skill Fit re-assigns operators on the Maximum Output layout, and Maximum Output has no feasible result. Fix the cause shown on the Maximum Output card.",
+      session);
   }
   const refOutput = reference.evaluation.metrics.kpis.predictedOutput ?? 0;
   const loss = session.rules.bestFitAllowedOutputLoss;
@@ -843,21 +1048,36 @@ export function optimizeBestSkillFit(input: OptimizerInput, reference: LayoutAlt
   const margin = (c: Candidate) => skillFitSummary(input, session.rules, c.layout, c.evaluation).minSkillMargin ?? Number.POSITIVE_INFINITY;
   let chosen: Candidate | null = null;
   let note: string;
-  if (ok(saferCandidate) && (!ok(refCandidate) || margin(saferCandidate) >= margin(refCandidate) - EPSILON)) {
+  let summary: string;
+  const keepPct = (100 * (1 - loss)).toFixed(0);
+  // The safer assignment is taken only when it is really safer (larger smallest
+  // margin), or equally safe without losing output. On a tie that would cost
+  // output, Maximum Output's assignment is kept: output is never given up for
+  // no gain in safety.
+  const output = (c: Candidate) => c.evaluation.metrics.kpis.predictedOutput ?? 0;
+  const saferWins = (s: Candidate, r: Candidate) =>
+    margin(s) > margin(r) + EPSILON ||
+    (Math.abs(margin(s) - margin(r)) <= EPSILON && output(s) >= output(r) - IMPROVEMENT_EPSILON);
+  if (ok(saferCandidate) && (!ok(refCandidate) || saferWins(saferCandidate, refCandidate))) {
     chosen = saferCandidate;
-    note = `Maximised the smallest skill margin with predicted output ≥ ${(100 * (1 - loss)).toFixed(0)} % of Maximum Output (${floor.toFixed(2)} pcs/hr).`;
+    note = `Maximised the smallest skill margin with predicted output ≥ ${keepPct} % of Maximum Output (${floor.toFixed(2)} pcs/hr).`;
+    summary = `Safest operators on Maximum Output's plan, keeping output ≥ ${keepPct} % of it (${floor.toFixed(2)} pcs/hr).`;
   } else if (ok(refCandidate)) {
     chosen = refCandidate;
-    note = "No safer operator assignment exists within the allowed output loss; the Maximum Output assignment is kept.";
+    note = "No operator assignment with a larger smallest skill margin exists within the allowed output loss; the Maximum Output assignment is kept, so no output is lost.";
+    summary = "Maximum Output's operators kept: no safer assignment exists, so no output is lost.";
   } else {
     return infeasible(objective, "No feasible assignment within the allowed output loss.", session);
   }
   return finish(session, objective, chosen, [...reference.decisions], {
+    summary,
     method: "Exact maximin operator assignment (largest smallest skill margin) on the Maximum Output station plan, under a predicted-output floor.",
     provenOptimal: false,
     outputUpperBound: null,
     manpowerLowerBound: null,
-    note: `${note} The assignment is exact for this station plan; the station plan itself is estimated.`,
+    note: `${note} The assignment is exact for this station plan; the station plan itself is estimated. ` +
+      "It keeps Maximum Output's station plan and headcount, so the manpower policy is never traded for skill margin." +
+      policyNote(session, chosen),
   }, 0);
 }
 

@@ -14,6 +14,7 @@ import {
   resolveRuleOverrides,
   setRuleFlag,
   setRuleText,
+  resetAdvancedRules,
   type FlagRuleField,
   type NumericRuleField,
   type RuleOverrides,
@@ -117,7 +118,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "setRuleFlag":
       return { ...state, ruleOverrides: setRuleFlag(state.ruleOverrides, action.field, action.value) };
     case "resetRules":
-      return { ...state, ruleOverrides: emptyRuleOverrides() };
+      return { ...state, ruleOverrides: resetAdvancedRules(state.ruleOverrides) };
     case "reset":
       return initialWizardState();
   }
@@ -224,7 +225,9 @@ export function deriveWizard(dataset: LineBalancingDataset, state: WizardState):
   if (!state.lineId) blockers.push("Choose a line (step 1).");
   if (Object.keys(settingsValidation.errors).length > 0) blockers.push("Correct the settings in step 3.");
   if (Object.keys(mErrors).length > 0) blockers.push("Correct the machine counts in step 3.");
-  if (ruleErrors) blockers.push("Correct the rules in step 3 (Rules used).");
+  // The manpower allowance is edited beside Planned MP; every other rule in Advanced: rules used.
+  if (rulesValidation.errors.manpowerTolerance) blockers.push("Correct the manpower allowance in step 3 (beside Planned MP).");
+  if (Object.keys(rulesValidation.errors).some((f) => f !== "manpowerTolerance")) blockers.push("Correct the rules in step 3 (Rules used).");
   if (precedence && precedence.errors.length > 0) blockers.push(`The operations have precedence errors (step 2): ${precedence.errors.map((e) => e.message).join(" ")}`);
 
   return {

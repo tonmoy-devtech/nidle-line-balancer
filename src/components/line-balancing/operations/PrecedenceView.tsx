@@ -1,27 +1,16 @@
-import { AlertTriangle, CheckCircle2, GitBranch } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { EngineWarning } from "../../../types/pre-production/lineBalancing.types.ts";
-import type { PrecedenceGraph } from "../../../utils/line-balancing/precedence.ts";
-import ProvisionalBadge from "../../common/ProvisionalBadge.tsx";
 import * as ui from "../../common/uiClasses.ts";
 
-/** Precedence summary from the engine: explicit vs inferred links, flow order, warnings and errors. */
-export default function PrecedenceView({ graph, warnings }: { graph: PrecedenceGraph; warnings: readonly EngineWarning[] }) {
-  let explicit = 0;
-  let inferred = 0;
-  for (const [seq, preds] of graph.predecessors) {
-    if (preds.length === 0) continue;
-    if (graph.source.get(seq) === "explicit") explicit++;
-    else inferred++;
-  }
+/**
+ * Precedence result from the engine: "No precedence errors." or the errors,
+ * plus any engine notes. (The link counts and flow-order line are not shown.)
+ */
+export default function PrecedenceView({ warnings }: { warnings: readonly EngineWarning[] }) {
   const errors = warnings.filter((w) => w.severity === "error");
   const others = warnings.filter((w) => w.severity !== "error");
   return (
     <div className="space-y-3 text-sm">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <span className="flex items-center gap-2"><GitBranch size={16} className="text-[#7367f0]" aria-hidden /> {explicit} from typed Dep</span>
-        <span className="flex items-center gap-2">{inferred} inferred from parts and sequence <ProvisionalBadge title="Precedence inference is a provisional Phase 2 assumption." /></span>
-        <span>{graph.topologicalOrder ? "A valid flow order exists." : "No valid flow order (cycle)."}</span>
-      </div>
       {errors.length === 0 ? (
         <p className={`flex gap-2 ${ui.notice.ok}`}><CheckCircle2 size={16} className="mt-0.5 shrink-0" aria-hidden /> No precedence errors.</p>
       ) : (

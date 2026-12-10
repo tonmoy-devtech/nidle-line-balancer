@@ -41,6 +41,12 @@ export interface ConstraintContext {
   limits?: Partial<ConstraintLimits>;
   /** PROVISIONAL (Phase 2 assumption 1): assembly-chain part names for precedence inference. */
   assemblyPartNames?: ReadonlySet<string>;
+  /**
+   * Manpower policy tolerance around Planned MP (0.05 = ± 5 %). Omit / null =
+   * not checked. Applied by evaluateLayout (it needs Layout MP people from the
+   * metrics), not by validateLayoutConstraints.
+   */
+  manpowerTolerance?: number | null;
 }
 
 export interface ConstraintReport {

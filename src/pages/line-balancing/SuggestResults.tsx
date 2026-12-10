@@ -12,14 +12,14 @@ import BoardHeader from "../../components/line-balancing/board/BoardHeader.tsx";
 import Dialog from "../../components/line-balancing/board/Dialog.tsx";
 import OptimizerProgress from "../../components/line-balancing/suggest/OptimizerProgress.tsx";
 import AlternativeCard from "../../components/line-balancing/suggest/AlternativeCard.tsx";
+import NoResultBanner from "../../components/line-balancing/suggest/NoResultBanner.tsx";
 import ComparisonTable from "../../components/line-balancing/suggest/ComparisonTable.tsx";
-import LimitingRulePanel from "../../components/line-balancing/suggest/LimitingRulePanel.tsx";
 import ExplanationList from "../../components/line-balancing/suggest/ExplanationList.tsx";
 import { useLayoutEditor } from "../../contexts/LayoutEditorContext.tsx";
 import { resultFreshness } from "../../services/line-balancing/optimizerClient.ts";
 import { layoutPath } from "../../utils/app/navigation.ts";
 import { formatElapsed } from "../../utils/line-balancing/kpiFormat.ts";
-import { minManpowerTarget } from "../../utils/line-balancing/suggestPresentation.ts";
+import { minManpowerTarget, skillMarginComparison, suggestManpowerRange } from "../../utils/line-balancing/suggestPresentation.ts";
 import { suggestBlockers } from "../../utils/line-balancing/layoutReadiness.ts";
 import {
   applyRefusal,
@@ -83,6 +83,8 @@ export default function SuggestResults() {
   const freshness = resultFreshness(state, inputKey ?? "");
   const result = state.status === "done" ? state.result : null;
   const target = result && input ? minManpowerTarget(input) : null;
+  const margins = result ? skillMarginComparison(result.alternatives) : null;
+  const manpower = result && input ? suggestManpowerRange(input) : null;
   const currentWsKey = workstationsKey(doc.layout);
   const s = doc.layout.settings;
 
@@ -163,12 +165,10 @@ export default function SuggestResults() {
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> Settings or stored data changed since this run. These results are out of date and cannot be applied. Run AI Suggest again.
               </p>
             )}
-            {result.alternatives.every((a) => a.status !== "ok") && (
-              <p className={ui.notice.error} role="alert">No objective found a feasible layout. Check the reasons below or adjust the settings on the board.</p>
-            )}
+            <NoResultBanner alternatives={result.alternatives} otherwise="You can also adjust the settings on the board." />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div role="tablist" aria-label="AI Suggest results" className="inline-flex rounded-md border border-gray-200 p-0.5 dark:border-gray-700">
-                {([["alternatives", "Alternatives"], ["compare", "Compare & rules"], ["explanations", "Explanations"]] as [Tab, string][]).map(([t, label]) => (
+                {([["alternatives", "Alternatives"], ["compare", "Compare"], ["explanations", "Explanations"]] as [Tab, string][]).map(([t, label]) => (
                   <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
                     className={`rounded px-3 py-1 text-sm ${tab === t ? "bg-[#7367f0] text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`}>
                     {label}
@@ -187,7 +187,9 @@ export default function SuggestResults() {
                       <AlternativeCard
                         key={alt.objective}
                         alt={alt}
-                        target={alt.objective === "minManpower" ? target : null}
+                        target={target}
+                        margins={margins}
+                        manpower={manpower}
                         canOpen={block === null}
                         openDisabledReason={block}
                         busy={false}
@@ -204,7 +206,6 @@ export default function SuggestResults() {
             {tab === "compare" && (
               <div className="space-y-4">
                 <div className={`${ui.card} py-2`}><ComparisonTable rows={result.comparison} alternatives={result.alternatives} /></div>
-                {input && inputKey && <LimitingRulePanel input={input} inputKey={inputKey} whereToChange="a new layout (New layout wizard, step 3: Rules used); a saved layout keeps the rules it was created with" />}
               </div>
             )}
             {tab === "explanations" && (

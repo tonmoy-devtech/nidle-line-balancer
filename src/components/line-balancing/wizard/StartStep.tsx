@@ -5,11 +5,12 @@ import Spinner from "../../common/Spinner.tsx";
 import EmptyState from "../../common/EmptyState.tsx";
 import OptimizerProgress from "../suggest/OptimizerProgress.tsx";
 import AlternativeCard from "../suggest/AlternativeCard.tsx";
+import NoResultBanner from "../suggest/NoResultBanner.tsx";
 import ComparisonTable from "../suggest/ComparisonTable.tsx";
-import LimitingRulePanel from "../suggest/LimitingRulePanel.tsx";
 import ExplanationList from "../suggest/ExplanationList.tsx";
 import { formatElapsed } from "../../../utils/line-balancing/kpiFormat.ts";
-import { minManpowerTarget } from "../../../utils/line-balancing/suggestPresentation.ts";
+import { manpowerRange, tolerancePctText } from "../../../utils/line-balancing/manpowerPolicy.ts";
+import { minManpowerTarget, skillMarginComparison, suggestManpowerRange } from "../../../utils/line-balancing/suggestPresentation.ts";
 import { resultFreshness, type OptimizerState } from "../../../services/line-balancing/optimizerClient.ts";
 import { nameError, type WizardDerived, type WizardState } from "../../../utils/line-balancing/wizard/wizardState.ts";
 import type { WizardSource } from "../../../utils/line-balancing/wizard/wizardDocument.ts";
@@ -44,8 +45,13 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
     ? "Inputs changed since this run. Run AI Suggest again before opening a result."
     : nameProblem ? `${nameProblem} (step 1)` : null;
   const target = result && derived.input ? minManpowerTarget(derived.input) : null;
+  const margins = result ? skillMarginComparison(result.alternatives) : null;
+  const manpower = result && derived.input ? suggestManpowerRange(derived.input) : null;
   const overrideCount = Object.keys(state.overrides.attendance).length + Object.keys(state.overrides.machines).length;
   const s = derived.settingsValidation.settings;
+  // Planned MP ± manpower allowance, as typed in step 3 (e.g. "19–21, ± 5 %").
+  const range = derived.rulesValidation.errors.manpowerTolerance || !s ? null : manpowerRange(s.plannedMP, derived.rulesValidation.rules.manpowerTolerance);
+  const allowedNow = range ? `${range.min === range.max ? range.min : `${range.min}–${range.max}`}, ± ${tolerancePctText(range.tolerance)}` : null;
 
   return (
     <div className="space-y-6">
@@ -55,7 +61,7 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
             ["Style", style ? `${style.item} (${style.styleNo})` : "—"],
             ["Line", line?.name ?? "—"],
             ["Name", state.name || "—"],
-            ["Planned MP", state.settings.plannedMP || "—"],
+            ["Planned MP", state.settings.plannedMP ? `${state.settings.plannedMP}${allowedNow ? ` (allowed ${allowedNow})` : ""}` : "—"],
             ["Target", state.settings.targetOutputPerHour.trim() === "" ? "empty (Minimum Manpower is not run)" : `${state.settings.targetOutputPerHour} pcs/hr`],
             ["Eff / tol / NPT", s ? `${s.targetEfficiencyPct} / ${s.balanceTolerancePct} / ${s.expectedNptPct} %` : "invalid"],
             ["Present operators", derived.input ? String(derived.input.operators.filter((o) => o.present).length) : "—"],
@@ -97,12 +103,10 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> Inputs changed since this run. These results are out of date and cannot be opened. Run AI Suggest again.
               </p>
             )}
-            {result.alternatives.every((a) => a.status !== "ok") && (
-              <p className={ui.notice.error} role="alert">No objective found a feasible layout. Check the reasons below, adjust the operations or resources in steps 2–3, or start manually.</p>
-            )}
+            <NoResultBanner alternatives={result.alternatives} otherwise="You can also adjust the operations or resources in steps 2–3, or start manually." />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div role="tablist" aria-label="AI Suggest results" className="inline-flex rounded-md border border-gray-200 p-0.5 dark:border-gray-700">
-                {([["alternatives", "Alternatives"], ["compare", "Compare & rules"], ["explanations", "Explanations"]] as [Tab, string][]).map(([t, label]) => (
+                {([["alternatives", "Alternatives"], ["compare", "Compare"], ["explanations", "Explanations"]] as [Tab, string][]).map(([t, label]) => (
                   <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
                     className={`rounded px-3 py-1 text-sm ${tab === t ? "bg-[#7367f0] text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`}>
                     {label}
@@ -119,7 +123,9 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
                     <AlternativeCard
                       key={alt.objective}
                       alt={alt}
-                      target={alt.objective === "minManpower" ? target : null}
+                      target={target}
+                      margins={margins}
+                      manpower={manpower}
                       canOpen={freshness === "current" && !nameProblem}
                       openDisabledReason={openBlock}
                       busy={saving}
@@ -133,7 +139,6 @@ export default function StartStep({ master, state, derived, optimizer, onRun, on
             {tab === "compare" && (
               <div className="space-y-4">
                 <div className={`${ui.card} py-2`}><ComparisonTable rows={result.comparison} alternatives={result.alternatives} /></div>
-                {derived.input && derived.inputKey && <LimitingRulePanel input={derived.input} inputKey={derived.inputKey} whereToChange="step 3 (Rules used)" />}
               </div>
             )}
             {tab === "explanations" && (

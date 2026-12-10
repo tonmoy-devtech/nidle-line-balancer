@@ -4,7 +4,7 @@ import PrecedenceView from "../operations/PrecedenceView.tsx";
 import type { OBOperation } from "../../../types/pre-production/lineBalancing.types.ts";
 import type { WizardDerived } from "../../../utils/line-balancing/wizard/wizardState.ts";
 import type { StyleSummary } from "../../../services/line-balancing/masterData.service.ts";
-import { formatKpi } from "../../../utils/line-balancing/kpiFormat.ts";
+import { formatNumber, KPI_DEFINITIONS } from "../../../utils/line-balancing/kpiFormat.ts";
 
 interface OperationsStepProps {
   ob: readonly OBOperation[];
@@ -30,16 +30,13 @@ export default function OperationsStep({ ob, derived, summary, lineName }: Opera
             <div><dt className="text-xs text-gray-500 dark:text-gray-400">Buyer</dt><dd>{summary.buyer}</dd></div>
             {lineName && <div><dt className="text-xs text-gray-500 dark:text-gray-400">Line</dt><dd>{lineName}</dd></div>}
             <div><dt className="text-xs text-gray-500 dark:text-gray-400">Operations</dt><dd className="font-mono">{summary.operationCount}</dd></div>
-            <div><dt className="text-xs text-gray-500 dark:text-gray-400">Style SMV</dt><dd className="font-mono">{formatKpi("styleSmv", summary.styleSmv)}</dd></div>
+            <div><dt className="text-xs text-gray-500 dark:text-gray-400">Style SMV</dt><dd className="font-mono">{formatNumber(summary.styleSmv, 2)} {KPI_DEFINITIONS.styleSmv.unit}</dd></div>
           </dl>
         </section>
       )}
-      <section className={ui.card} aria-labelledby="precedence-heading">
-        <div className={ui.cardHeader}>
-          <h2 id="precedence-heading" className="text-sm font-semibold">Precedence check</h2>
-        </div>
+      <section className={ui.card} aria-label="Precedence check">
         <div className="p-4">
-          <PrecedenceView graph={derived.precedence.graph} warnings={derived.precedence.warnings} />
+          <PrecedenceView warnings={derived.precedence.warnings} />
         </div>
       </section>
       <section className={ui.card} aria-labelledby="ob-heading">

@@ -13,6 +13,7 @@ import { buildPrecedenceGraph } from "../../precedence.ts";
 import { WarningCollector } from "../../lineBalancingValidation.ts";
 import { DEFAULT_CONSTRAINT_LIMITS, FREE_TYPES } from "../../lineBalancingConstants.ts";
 import type { LayoutSettings } from "../../../../types/pre-production/lineBalancing.types.ts";
+import { manpowerRange } from "../../manpowerPolicy.ts";
 import type { OptimizerInput } from "../../../../types/pre-production/lineBalancingOptimizer.types.ts";
 
 const settingsFor = (mp: number, target: number | null = null): LayoutSettings =>
@@ -74,7 +75,11 @@ for (const style of D.styles) {
       const lb = predictedManpowerLowerBound(session, 100) ?? Infinity;
       assert.equal(alts[1]?.optimality.manpowerLowerBound, lb);
       assert.ok((k?.layoutMP ?? 0) >= lb);
-      assert.equal(alts[1]?.optimality.provenOptimal, Math.abs((k?.layoutMP ?? 0) - lb) < 1e-9);
+      // Manpower policy: never below ⌈Planned MP × 0.95⌉ nor above ⌊Planned MP × 1.05⌋;
+      // "proven minimal" now means the fewest the policy allows (max of bound and minimum).
+      const range = manpowerRange(input.settings.plannedMP, rules.manpowerTolerance)!;
+      assert.ok((k?.layoutPeople ?? 0) >= range.min && (k?.layoutPeople ?? 0) <= range.max, `${k?.layoutPeople} people, allowed ${range.min}–${range.max}`);
+      assert.equal(alts[1]?.optimality.provenOptimal, Math.abs((k?.layoutMP ?? 0) - Math.max(lb, range.min)) < 1e-9);
       assert.match(alts[1]?.optimality.note ?? "", new RegExp(`Minimum MP at 85 % efficiency = ${minimumManpower(k?.styleSmv ?? 0, 100, 85)}`));
     });
     it("Best Skill Fit keeps ≥ 95 % of Max Output and never lowers the smallest skill margin", () => {
