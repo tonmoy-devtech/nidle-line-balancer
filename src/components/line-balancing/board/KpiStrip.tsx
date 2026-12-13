@@ -1,7 +1,8 @@
 import { useId } from "react";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { useLayoutEditor } from "../../../contexts/LayoutEditorContext.tsx";
-import { formatKpi, formatNumber, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
+import FormulaTooltip from "../../common/FormulaTooltip.tsx";
+import { formatKpi, formatNumber, KPI_FORMULAS, type KpiFormula, type KpiKey } from "../../../utils/line-balancing/kpiFormat.ts";
 import { issueGroups, outputNullReason, predictedBottleneckSeqs } from "../../../utils/line-balancing/board/boardSelectors.ts";
 import { manpowerRange, manpowerStatus } from "../../../utils/line-balancing/manpowerPolicy.ts";
 
@@ -14,7 +15,7 @@ interface Tile {
   /** Small second line under the value (e.g. "of 20 planned"). */
   sub?: string;
   /** Short formula / meaning, shown as a tooltip (several lines allowed). */
-  formula: string | string[];
+  formula: KpiFormula;
   /** Engine warning about this KPI (shown in amber with an icon). */
   warn?: string | null;
   /** Why the value is "—" (engine reason). */
@@ -37,16 +38,7 @@ function KpiTile({ tile, index }: { tile: Tile; index: number }) {
         {tile.value}
         {tile.warn && <AlertTriangle size={12} className="ml-1 inline" aria-hidden />}
         {tile.sub && <span className="block text-[11px] font-normal text-gray-500 dark:text-gray-400">{tile.sub}</span>}
-        <span
-          id={tipId}
-          role="tooltip"
-          className={`pointer-events-none invisible absolute left-1/2 top-full z-20 mt-1 block w-56 -translate-x-1/2 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-normal leading-snug text-gray-700 opacity-0 shadow-lg dark:border-gray-600 dark:text-gray-100 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100 dark:bg-gray-800 ${side}`}
-        >
-          {(Array.isArray(tile.formula) ? tile.formula : [tile.formula]).map((line, i) => (
-            <span key={i} className={`block ${i === 0 && Array.isArray(tile.formula) ? "font-semibold" : ""}`}>{line}</span>
-          ))}
-          {extra && <span className="mt-1 block text-amber-700 dark:text-amber-300">{extra}</span>}
-        </span>
+        <FormulaTooltip id={tipId} formula={tile.formula} extra={extra} className={side} />
       </dd>
     </div>
   );
@@ -93,7 +85,7 @@ export default function KpiStrip() {
       key: "predictedOutput",
       label: "Predicted output",
       value: fmt("predictedOutput", k.predictedOutput),
-      formula: "60 ÷ predicted bottleneck × (1 − NPT %). Uses each operator's real performance.",
+      formula: KPI_FORMULAS.predictedOutput,
       nullReason: reasonIfNull(k.predictedOutput),
     },
     {
@@ -107,14 +99,14 @@ export default function KpiStrip() {
       label: "Standard bottleneck",
       value: minPc(k.bottleneckWorkload),
       sub: k.bottleneckSeqs.length > 0 ? `op ${k.bottleneckSeqs.join(", ")}` : undefined,
-      formula: ["Slowest operation at standard pace (min/pc)", "Standard-pace output = 60 ÷ this."],
+      formula: KPI_FORMULAS.bottleneckWorkload,
       nullReason: reasonIfNull(k.bottleneckWorkload),
     },
     {
       key: "balance",
       label: "Balance efficiency",
       value: fmt("balanceEfficiencyPct", k.balanceEfficiencyPct),
-      formula: ["Standard-pace ÷ Potential × 100", "How evenly work is shared across the line."],
+      formula: KPI_FORMULAS.balanceEfficiencyPct,
       warn: over100(k.balanceEfficiencyPct),
       nullReason: reasonIfNull(k.balanceEfficiencyPct),
     },
@@ -122,7 +114,7 @@ export default function KpiStrip() {
       key: "lineEff",
       label: "Line efficiency (predicted)",
       value: fmt("predictedLineEfficiencyPct", k.predictedLineEfficiencyPct),
-      formula: ["Predicted output × SMV ÷ (Layout MP × 60) × 100", "How productively the people on the line use their time."],
+      formula: KPI_FORMULAS.predictedLineEfficiencyPct,
       warn: over100(k.predictedLineEfficiencyPct),
       nullReason: reasonIfNull(k.predictedLineEfficiencyPct),
     },
@@ -137,7 +129,7 @@ export default function KpiStrip() {
       label: "Predicted bottleneck",
       value: minPc(k.predictedBottleneckWorkload),
       sub: predictedSeqs.length > 0 ? `op ${predictedSeqs.join(", ")}` : undefined,
-      formula: "Slowest operation with the operators' real performance (min/pc).",
+      formula: KPI_FORMULAS.predictedBottleneckWorkload,
       nullReason: reasonIfNull(k.predictedBottleneckWorkload),
     },
   ];
