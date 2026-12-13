@@ -49,6 +49,48 @@ export const KPI_DEFINITIONS = {
 
 export type KpiKey = keyof typeof KPI_DEFINITIONS;
 
+/**
+ * Short formula / meaning of a KPI, shown as its tooltip (board KPI strip,
+ * AI Suggest Compare table). Text only: each line restates what the engine
+ * already computes (lineBalancingCalculations F20–F29, layoutMetrics,
+ * optimizer/layoutSummaries, optimizer/layoutComparison). An array's first
+ * line is the formula; the rest explain it.
+ */
+export type KpiFormula = string | readonly string[];
+
+export const KPI_FORMULAS = {
+  layoutMP: ["Σ available minutes of active workstations ÷ 60", "Positions the layout uses: 60 available min = 1 position."],
+  workstations: "Number of workstations in the layout.",
+  bottleneckWorkload: ["Slowest operation at standard pace (min/pc)", "Standard-pace output = 60 ÷ this."],
+  predictedBottleneckWorkload: "Slowest operation with the operators' real performance (min/pc).",
+  standardPaceOutput: ["60 ÷ standard bottleneck", "Output at standard pace (pcs/hr)."],
+  predictedOutput: "60 ÷ predicted bottleneck × (1 − NPT %). Uses each operator's real performance.",
+  balanceEfficiencyPct: ["Standard-pace ÷ Potential × 100", "How evenly work is shared across the line."],
+  balancingLossPct: ["(Potential − Standard-pace) ÷ Potential × 100", "= 100 % − Balance efficiency."],
+  predictedLineEfficiencyPct: ["Predicted output × SMV ÷ (Layout MP × 60) × 100", "How productively the people on the line use their time."],
+  machineUtilizationPct: [
+    "Σ machine busy time ÷ (machine stations × standard bottleneck) × 100",
+    "Provisional Phase 3 KPI. Helper / free-machine stations are not counted.",
+  ],
+  minSkillMargin: [
+    "Lowest (operator skill − Minimum machine skill)",
+    "Over staffed machine workstations. Provisional; below 0 = under the minimum.",
+  ],
+  historyBackedSharePct: [
+    "History-backed allocations ÷ all allocations × 100",
+    "Allocations whose performance comes from IoT history. Provisional.",
+  ],
+  constraintWarnings: [
+    "Constraint warnings + engine warnings",
+    "Info messages and balance notes (above UCL / below LCL) are not counted.",
+  ],
+} as const satisfies Partial<Record<KpiKey, KpiFormula>>;
+
+/** The KPI's tooltip text, or null when it has none. */
+export function kpiFormula(key: KpiKey): KpiFormula | null {
+  return (KPI_FORMULAS as Partial<Record<KpiKey, KpiFormula>>)[key] ?? null;
+}
+
 /** "—" for null / non-finite; otherwise the value rounded for display. */
 export function formatNumber(value: number | null | undefined, decimals: number): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";

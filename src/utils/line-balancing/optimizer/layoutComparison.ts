@@ -6,6 +6,8 @@ import { BALANCE_NOTE_CODES } from "../lineBalancingConstants.ts";
 
 export interface ComparisonRow {
   key: string;
+  /** The shared KPI definition the row shows (label, unit, tooltip formula). */
+  kpi: KpiKey;
   label: string;
   unit: string;
   /** Approved engine KPI, or a provisional Phase 3 KPI. */
@@ -46,6 +48,6 @@ export function compareAlternatives(alternatives: readonly LayoutAlternative[]):
     const values = { maxOutput: null, minManpower: null, bestSkillFit: null } as Record<OptimizationObjective, number | null>;
     for (const a of alternatives) values[a.objective] = a.status === "ok" ? r.get(a) : null;
     const def: KpiDefinition = KPI_DEFINITIONS[r.kpi];
-    return { key: r.key, label: def.label, unit: def.unit, provisional: def.provisional ?? false, values, better: r.better };
+    return { key: r.key, kpi: r.kpi, label: def.label, unit: def.unit, provisional: def.provisional ?? false, values, better: r.better };
   });
 }
