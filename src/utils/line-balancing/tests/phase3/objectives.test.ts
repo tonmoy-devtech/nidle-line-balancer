@@ -19,16 +19,26 @@ const kpis = (a: LayoutAlternative) => {
 
 describe("Maximum Production Output — toy (docs/phase-3 §4.1)", () => {
   const a = optimizeMaxOutput(toyInput(6));
-  it("6 operators reach a 0.40 bottleneck = 150 pcs/hr by merging B + F", () => {
+  // docs/phase-3 §4.1 documented 0.40 / 150 pcs/hr by merging B (WS4) + F (WS7)
+  // — three line positions apart, which the provisional proximity rule now
+  // forbids. Uneven split (2026-12-15): C (0.50) gets one full operator (WS2)
+  // plus 25.7 min of the operator who also runs B on the next station (WS3 + WS4).
+  it("6 operators reach a 0.35 bottleneck = 171.43 pcs/hr with an uneven split of C (was 0.40 / 150)", () => {
     const k = kpis(a);
+    // The uneven share is the searched cycle ÷ SMV; the binary search stops
+    // within ~1e-9 min of 0.35, so these KPIs match to 1e-6, not exactly.
+    const SEARCH_TOL = 1e-6;
     assert.equal(k.layoutMP, 6);
-    assertClose(k.bottleneckWorkload, 0.4);
-    assertClose(k.standardPaceOutput, 150);
+    assertClose(k.bottleneckWorkload, 0.35, "bottleneck", SEARCH_TOL);
+    assertClose(k.standardPaceOutput, 60 / 0.35, "standard-pace output", SEARCH_TOL);
     assertClose(k.potentialOutput, 200);
-    assertClose(k.balanceEfficiencyPct, 75);
-    assert.deepEqual(a.layout?.mergeConfigs?.map((m) => m.wsIds), [[4, 7]]);
+    assertClose(k.balanceEfficiencyPct, (100 * 0.35 ** -1) / (200 / 60), "balance efficiency", SEARCH_TOL);
+    assert.deepEqual(a.layout?.mergeConfigs?.map((m) => m.wsIds), [[3, 4]], "the merged stations are neighbours");
+    const c = a.layout?.workstations.filter((w) => w.assignOps.some((o) => o.seq === 3)).map((w) => w.avMin) ?? [];
+    assert.equal(c.length, 2);
+    assert.ok(Math.abs((c[0] ?? 0) - (c[1] ?? 0)) > 1, `uneven split of C: ${c.join(" / ")} min`);
   });
-  it("does not claim optimality (predicted 150 < predicted-output bound 200) and reports the bound", () => {
+  it("does not claim optimality (predicted 171.43 < predicted-output bound 200) and reports the bound", () => {
     assert.equal(a.optimality.provenOptimal, false);
     assertClose(a.optimality.outputUpperBound, 200);
     assert.equal(a.optimality.manpowerLowerBound, null);
@@ -48,7 +58,9 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
   // These tests check the SALBP-1 search itself, so the manpower policy is
   // widened (± 50 % around Planned MP 6 → 3–9) to never bind; the policy has its
   // own tests (manpowerPolicy.test.ts).
-  const withTarget = (t: number) => toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: t }, rules: { manpowerTolerance: 0.5 } });
+  // The proximity rule is switched off here for the same reason: these merges
+  // (e.g. D + F) are far apart on the line. The proximity test below covers it.
+  const withTarget = (t: number) => toyInput(6, { settings: { ...toyInput(6).settings, targetOutputPerHour: t }, rules: { manpowerTolerance: 0.5, mergedWorkstationMaxGap: undefined } });
   it("target 100 → 4 operators, predicted 109.09; lower bound 3 → gap 1, not claimed minimal", () => {
     const a = optimizeMinManpower(withTarget(100));
     const k = kpis(a);
@@ -66,12 +78,12 @@ describe("Minimum Manpower — toy, target on PREDICTED output (docs/phase-3 §4
     assert.equal(a.optimality.manpowerLowerBound, 4);
     assert.equal(a.optimality.provenOptimal, true);
   });
-  it("target 150 → 6 operators, lower bound ⌈4.5⌉ = 5 → gap 1", () => {
+  it("target 150 → 5 operators = lower bound ⌈4.5⌉ = 5 → proven minimum (was 6, gap 1, before uneven splits)", () => {
     const a = optimizeMinManpower(withTarget(150));
-    assert.equal(kpis(a).layoutMP, 6);
-    assertClose(kpis(a).predictedOutput, 150);
+    assert.equal(kpis(a).layoutMP, 5);
+    assert.ok((kpis(a).predictedOutput ?? 0) >= 150 - 1e-9);
     assert.equal(a.optimality.manpowerLowerBound, 5);
-    assert.equal(a.optimality.provenOptimal, false);
+    assert.equal(a.optimality.provenOptimal, true);
   });
   it("the note always states predicted ≥ target and shows F5 only as a reference", () => {
     const a = optimizeMinManpower(withTarget(120));
@@ -175,9 +187,9 @@ describe("Comparison table", () => {
     assert.equal(table.find((r) => r.key === "machineUtilization")?.provisional, true);
     assert.equal(table.find((r) => r.key === "predictedOutput")?.provisional, false);
   });
-  it("machine utilisation = Σ machine busy time ÷ (machine stations × bottleneck): Max Output toy = 80 %", () => {
-    // machine stations: A .30, C/2 .25, C/2 .25, B .20, D .25, E .35 → 1.60 ÷ (6 × 0.40) = 66.7 %? (F is a helper)
+  it("machine utilisation = Σ machine busy time ÷ (machine stations × bottleneck): Max Output toy = 76.2 %", () => {
+    // machine stations: A .30, C (two stations, .50 in all), B .20, D .25, E .35 → 1.60 ÷ (6 × 0.35) (F is a helper)
     const util = table.find((r) => r.key === "machineUtilization")?.values.maxOutput;
-    assertClose(util, (1.6 / (6 * 0.4)) * 100);
+    assertClose(util, (1.6 / (6 * 0.35)) * 100, "machine utilisation", 1e-6); // searched cycle, see the toy test
   });
 });

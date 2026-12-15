@@ -71,6 +71,13 @@ export const PROVISIONAL_RULE_CATALOG: readonly RuleDescription[] = [
     source: "Manpower policy",
     format: (r) => (r.manpowerTolerance === undefined ? "Not set" : `± ${pct(r.manpowerTolerance)}`),
   },
+  {
+    key: "mergedWorkstationMaxGap",
+    name: "Operator proximity (merged and support workstations)",
+    meaning: "One operator may run several workstations only if neighbouring ones are at most this many line positions apart (1 = direct neighbours); a support workstation must be as close to the nearest workstation where the supported operation is assigned. Line position follows the WS number: there is no floor-layout data yet, so a two-sided or U-shaped line is not modelled. AI Suggest never breaks it; on the board it is a warning.",
+    source: "Provisional proximity model",
+    format: (r) => (r.mergedWorkstationMaxGap === undefined ? "Not set" : r.mergedWorkstationMaxGap === 1 ? "Direct neighbours (1)" : `${r.mergedWorkstationMaxGap} positions`),
+  },
 ];
 
 export function describeDefaultRules(): { rule: RuleDescription; value: string }[] {

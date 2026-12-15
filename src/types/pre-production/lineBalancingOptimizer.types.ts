@@ -41,6 +41,16 @@ export interface ProvisionalRules {
    * checked against the policy.
    */
   manpowerTolerance?: number;
+  /**
+   * PROVISIONAL operator proximity (approved 2026-12-15, provisional flow-order
+   * model): in a merged group, two neighbouring members (by line position) may
+   * be at most this many positions apart. Line position = rank of the WS number
+   * (WS numbers are assumed to follow the line). 1 = direct neighbours only.
+   * Not real floor data: a two-sided or U-shaped line is not modelled.
+   * AI Suggest never proposes a violation; on the board it is a warning.
+   * Optional so documents stored before the rule stay valid (not checked).
+   */
+  mergedWorkstationMaxGap?: number;
 }
 
 export interface OptimizerOperator {
@@ -63,8 +73,15 @@ export interface OptimizerInput {
   /** plannedMP = reference manpower; every objective stays within its manpower policy range. targetOutputPerHour drives Min Manpower. */
   settings: LayoutSettings;
   rules?: Partial<ProvisionalRules>;
-  /** Cap on engine evaluations per local-search run (default 200). */
+  /** Cap on engine evaluations per Maximum Output run (default DEFAULT_MAX_EVALUATIONS). */
   maxEvaluations?: number;
+  /**
+   * Support workstations (a station giving support minutes to another
+   * operation of the same machine type, as on the v3 board). Default true.
+   * false = AI Suggest never proposes support — used to compare layouts with
+   * and without support on the same input; not a business rule, not stored.
+   */
+  useSupport?: boolean;
 }
 
 // ── Station plan ────────────────────────────────────────────────────────────

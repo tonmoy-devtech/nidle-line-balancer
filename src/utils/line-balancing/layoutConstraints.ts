@@ -16,11 +16,16 @@
 //                                  error, or info when limits.allowMissingSkill (one rule with AI Suggest)
 //   MAX_OPERATIONS_PER_WORKSTATION more distinct ops on a WS than allowed (3)
 //   MAX_PARTS_PER_WORKSTATION      more distinct parts on a WS than allowed (2)
+//   MERGED_WORKSTATIONS_FAR_APART  WARNING only: a merged group's members are further apart on
+//                                  the line than the PROVISIONAL proximity rule allows
+//   SUPPORT_WORKSTATION_FAR_APART  WARNING only: a support WS is further from the nearest WS where
+//                                  the supported operation is assigned than that rule allows
 
 import { DEFAULT_CONSTRAINT_LIMITS, FREE_TYPES, type ConstraintLimits } from "./lineBalancingConstants.ts";
 import { buildPrecedenceGraph, type PrecedenceGraph } from "./precedence.ts";
 import { normalizeMcType, normalizeOperator, WarningCollector } from "./lineBalancingValidation.ts";
 import { buildSkillIndex, skillVerdict } from "./skillRule.ts";
+import { mergedGroupProximityViolations, proximityRuleActive, supportProximityViolations } from "./workstationProximity.ts";
 import type {
   EngineWarning,
   LayoutInput,
@@ -47,6 +52,13 @@ export interface ConstraintContext {
    * metrics), not by validateLayoutConstraints.
    */
   manpowerTolerance?: number | null;
+  /**
+   * PROVISIONAL operator proximity (workstationProximity.ts): max line-position
+   * step inside a merged group. Omit / null = not checked. A violation is a
+   * WARNING here (the provisional model can be wrong for a given line); AI
+   * Suggest treats it as hard and never proposes one.
+   */
+  mergedWorkstationMaxGap?: number | null;
 }
 
 export interface ConstraintReport {
@@ -175,6 +187,23 @@ export function validateLayoutConstraints(input: LayoutInput, context: Constrain
         : `Seq ${seq} starts on WS${at}, but its predecessor seq ${p} is also done on WS${pLast} ` +
           `(seq ${p} is on ${pWs.map((n) => `WS${n}`).join(", ")}); every WS of seq ${p} must come at or before WS${at}.`;
       warnings.add("PRECEDENCE_VIOLATION", "error", message, { wsNo: at, seq });
+    }
+  }
+
+  // ── Operator proximity (PROVISIONAL flow-order model): warning only ──
+  if (proximityRuleActive(context.mergedWorkstationMaxGap)) {
+    const gap = context.mergedWorkstationMaxGap;
+    for (const v of mergedGroupProximityViolations(input.mergeConfigs ?? [], workstations.map((w) => w.no), gap)) {
+      warnings.add("MERGED_WORKSTATIONS_FAR_APART", "warning",
+        `One operator runs ${v.wsNos.map((n) => `WS${n}`).join(" + ")}, which are ${v.step} line positions apart; ` +
+        `the provisional proximity rule allows ${gap}. Positions follow WS numbers (no floor-layout data yet).`,
+        { wsNo: v.wsNos[0] });
+    }
+    for (const v of supportProximityViolations(workstations, gap)) {
+      warnings.add("SUPPORT_WORKSTATION_FAR_APART", "warning",
+        `WS${v.wsNo} supports seq ${v.seq}, which is assigned ${v.distance} line positions away (nearest: WS${v.nearestAssignedWsNo}); ` +
+        `the provisional proximity rule allows ${gap}. Positions follow WS numbers (no floor-layout data yet).`,
+        { wsNo: v.wsNo, seq: v.seq });
     }
   }
 

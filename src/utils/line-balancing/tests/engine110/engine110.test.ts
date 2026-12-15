@@ -198,15 +198,22 @@ describe("Which rule limits balance efficiency", () => {
     const keys = relaxationsFor(resolveRules({ enforceTraining: false, allowMissingSkill: true, minSkillPerformance: 0 })).map((r) => r.key);
     assert.deepEqual(keys, ["maxOperationsPerWorkstation", "maxPartsPerWorkstation"]);
   });
-  it("Polo: allowing operators without a skill record is the limiting rule (higher balance, valid re-runs)", () => {
+  it("Polo: the limiting rule is the relaxation with the largest balance gain (valid re-runs)", () => {
     const polo = D.styles.find((s) => s.item.startsWith("Polo"))!;
     const input = optimizerInputForStyle(D, polo.id, "L01", { plannedMP: polo.ob.length, balanceTolerancePct: 10, targetEfficiencyPct: 85, targetOutputPerHour: null, expectedNptPct: 5, supportMode: "minutes" });
     const maxOutput = optimizeMaxOutput(input);
     const sens = diagnoseLimitingRules(input, maxOutput);
     assert.equal(sens.baseline.balanceEfficiencyPct, maxOutput.evaluation?.metrics.kpis.balanceEfficiencyPct);
-    assert.equal(sens.limiting, "allowMissingSkill");
-    const limit = sens.relaxations.find((r) => r.key === "allowMissingSkill")!;
-    assert.ok((limit.balanceGainPct ?? 0) > 1, `gain ${limit.balanceGainPct}`);
+    // Which rule limits depends on how well the optimizer already balances: it
+    // was "allowMissingSkill" before the 2026-12-15 optimizer changes, which
+    // now reach most of that gain themselves. The diagnosis must stay consistent:
+    // the named rule is the single relaxation with the largest positive gain.
+    const singles = sens.relaxations.filter((r) => r.key !== "all");
+    const best = Math.max(...singles.map((r) => r.balanceGainPct ?? 0));
+    assert.ok(best > 0, "some rule still limits balance");
+    const limit = singles.find((r) => r.key === sens.limiting)!;
+    assert.ok(limit, `limiting = ${sens.limiting}`);
+    assert.equal(limit.balanceGainPct, best, `gain ${limit.balanceGainPct}`);
     assert.ok(sens.relaxations.some((r) => r.key === "all"));
   });
 });

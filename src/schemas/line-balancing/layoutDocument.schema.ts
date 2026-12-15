@@ -131,6 +131,7 @@ const rules = z
     bestFitAllowedOutputLoss: num,
     allowMissingSkill: z.boolean().optional(),
     manpowerTolerance: num.optional(),
+    mergedWorkstationMaxGap: num.optional(),
   })
   .strict();
 

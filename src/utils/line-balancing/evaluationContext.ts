@@ -45,6 +45,8 @@ export function evaluationContextFor(doc: ContextSource): ConstraintContext {
     // Manpower policy: a layout stored before the rule has no tolerance and is
     // not checked (its evaluation and approval behaviour stay as they were).
     manpowerTolerance: doc.rules.manpowerTolerance ?? null,
+    // Operator proximity: a layout stored before the rule is not checked.
+    mergedWorkstationMaxGap: doc.rules.mergedWorkstationMaxGap ?? null,
   };
 }
 
