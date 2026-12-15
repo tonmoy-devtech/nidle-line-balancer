@@ -74,6 +74,7 @@ export function constraintContextFor(input: OptimizerInput, rules: ProvisionalRu
     },
     assemblyPartNames: new Set(rules.assemblyPartNames),
     manpowerTolerance: rules.manpowerTolerance ?? null,
+    mergedWorkstationMaxGap: rules.mergedWorkstationMaxGap ?? null,
   };
 }
 

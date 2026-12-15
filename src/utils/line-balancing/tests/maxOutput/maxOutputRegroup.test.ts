@@ -80,7 +80,13 @@ function assertValidLayout(alt: LayoutAlternative, input: OptimizerInput, label:
 const POLO = D.styles.find((s) => s.item === "Polo Shirt");
 const poloSettings = (plannedMP: number, expectedNptPct = 0): LayoutSettings =>
   ({ plannedMP, balanceTolerancePct: 10, targetEfficiencyPct: 85, targetOutputPerHour: 50, expectedNptPct, supportMode: "minutes" });
-const poloInput = (plannedMP: number, npt = 0) => optimizerInputForStyle(D, (POLO as { id: string }).id, "L01", poloSettings(plannedMP, npt));
+// The reported scenario predates the provisional proximity rule: with 18
+// operations on 5–6 operators, each operator must run stations spread along
+// the line, so these regrouping tests switch the rule off. Under the rule
+// (direct neighbours only) the same input is reported infeasible —
+// see tests/proximity/proximity.test.ts.
+const NO_PROXIMITY = { mergedWorkstationMaxGap: undefined };
+const poloInput = (plannedMP: number, npt = 0) => optimizerInputForStyle(D, (POLO as { id: string }).id, "L01", poloSettings(plannedMP, npt), NO_PROXIMITY);
 
 /** Values AI Suggest produced BEFORE this fix (same data), for "never worse" checks. */
 const BEFORE = { n5: 29.96, n6: 29.96, minManpowerMP: 7 };
@@ -129,7 +135,7 @@ describe("Polo Shirt, 18 operations, MP 5, target 50, NPT 0 (reported scenario)"
   });
 
   it("with a policy wide enough (± 50 % → 3–7) Minimum Manpower meets 50 pcs/hr with fewer operators than before", () => {
-    const wide = { ...input5, rules: { manpowerTolerance: 0.5 } };
+    const wide = { ...input5, rules: { ...NO_PROXIMITY, manpowerTolerance: 0.5 } };
     const minManpower = optimizeMinManpower(wide);
     assertValidLayout(minManpower, wide, "minManpower");
     assert.ok(predicted(minManpower) >= 50 - 1e-9);
@@ -185,6 +191,9 @@ function mixedInput(plannedMP: number, overrides: Partial<OptimizerInput> = {}):
       { operatorId: "Z", mcType: "SNLS", performance: 1 }, { operatorId: "W", mcType: "OVL", performance: 1 },
     ],
     machineInventory: { SNLS: 2, OVL: 2 },
+    // The better grouping pairs stations 1 + 3 and 2 + 4 (two positions apart):
+    // a regrouping test, so the provisional proximity rule is off here.
+    rules: { mergedWorkstationMaxGap: undefined },
     ...overrides,
   });
 }
@@ -222,7 +231,7 @@ describe("regroupUnits — who works which stations", () => {
     assert.equal(regroupUnits(s, mixedPlan()), null);
   });
 
-  it("never moves a split or support station into a merged unit", () => {
+  it("never moves a support station into a merged unit (a split station may join one since 2026-12-15)", () => {
     const s = sessionOf(mixedInput(3));
     const plan: StationPlan = {
       cycle: 1,
@@ -230,7 +239,7 @@ describe("regroupUnits — who works which stations", () => {
       units: [[0, 2], [1], [3]],
     };
     const next = regroupUnits(s, plan);
-    for (const u of (next ?? plan).units) if (u.length > 1) assert.ok(!u.includes(1) && !u.includes(3), JSON.stringify(u));
+    for (const u of (next ?? plan).units) if (u.length > 1) assert.ok(!u.includes(3), JSON.stringify(u));
   });
 
   it("never invents a staffing: an unstaffable grouping gives null, a returned grouping is always staffable", () => {

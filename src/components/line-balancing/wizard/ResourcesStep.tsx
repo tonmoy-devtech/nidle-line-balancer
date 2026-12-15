@@ -17,6 +17,7 @@ const RULE_FIELDS: { field: NumericRuleField; label: string; hint: string }[] = 
   { field: "maxOperationsPerWorkstation", label: "Max operations per WS", hint: "Assigned and support together." },
   { field: "maxPartsPerWorkstation", label: "Max parts per WS", hint: "Distinct garment parts." },
   { field: "bestFitAllowedOutputLoss", label: "Best Skill Fit output loss", hint: "Share of Max Output (0.05 = 5 %)." },
+  { field: "mergedWorkstationMaxGap", label: "Merged WS max gap", hint: "Provisional: one operator's workstations at most this many WS positions apart (1 = neighbours)." },
 ];
 
 const FLAG_FIELDS: { field: FlagRuleField; label: string; hint: string }[] = [

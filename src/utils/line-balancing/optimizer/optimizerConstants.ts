@@ -4,8 +4,18 @@ export { FREE_TYPES } from "../lineBalancingConstants.ts";
 /** Available minutes of a standalone generated workstation (one operator hour). */
 export const DEFAULT_AV_FOR_PLAN = 60;
 
-/** Default cap on engine evaluations in one local-search run. */
-export const DEFAULT_MAX_EVALUATIONS = 400;
+/**
+ * Default cap on engine evaluations in one Maximum Output run. Raised from 400
+ * (2026-12-15) because 2–3 constructions are now improved; the original
+ * construction keeps LEGACY_BUDGET_SHARE of it (= the former 400).
+ */
+export const DEFAULT_MAX_EVALUATIONS = 1000;
+
+/** Share of the budget for the original construction and its phase-1 search (0.4 × 1000 = the former 400). */
+export const LEGACY_BUDGET_SHARE = 0.4;
+
+/** Phase 2 (extended moves) runs on this many of the best phase-1 results. */
+export const PHASE2_STARTS = 3;
 
 /** Binary-search iterations for the target cycle (precision ≈ range ÷ 2^40). */
 export const CYCLE_SEARCH_ITERATIONS = 40;
@@ -33,7 +43,13 @@ export const REMERGE_CANDIDATES = 4;
 export const REGROUP_MAX_ROUNDS = 50;
 
 /** Min Manpower: evaluation budget of each Max-Output run inside the N = LB, LB+1, … loop. */
-export const MIN_MANPOWER_STEP_EVALUATIONS = 150;
+export const MIN_MANPOWER_STEP_EVALUATIONS = 375; // 0.4 × 375 = the former 150 for the original construction
 
 /** Floating-point tolerance when comparing predicted output with a target (pcs/hr). */
 export const TARGET_TOLERANCE = 1e-9;
+
+/**
+ * Max Output reclaim moves (unsplit / join neighbours / absorb): how many of
+ * the lightest candidates of each kind are scored by the engine per round.
+ */
+export const RECLAIM_CANDIDATES = 6;

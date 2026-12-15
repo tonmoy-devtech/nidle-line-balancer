@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LINE_BALANCING_DATASET as D } from "../../../../static-data/line-balancing/index.ts";
 import {
-  attemptAtCycle,
   createSession,
   meetsTargetOutput,
   optimizeMinManpower,
   predictedManpowerLowerBound,
+  realize,
 } from "../../optimizer/objectives.ts";
+import { buildStations } from "../../optimizer/stationBuilder.ts";
 import { optimizerInputForStyle } from "../../optimizer/optimizerInput.ts";
 import type { LayoutSettings } from "../../../../types/pre-production/lineBalancing.types.ts";
 import { assertClose } from "../lineBalancingFixtures.ts";
@@ -21,10 +22,21 @@ const trouser = (target: number) => optimizerInputForStyle(D, "STY-TRS-04", "L01
 
 describe("Trouser regression — planned 102, predicted 87.9, target 100", () => {
   // The layout the previous (planned-output) rule accepted: built at C = 60 × 0.85 ÷ 100.
-  const session = createSession(trouser(100));
+  // Rebuilt explicitly (same stations, same two merged units) because the
+  // optimizer now merges differently: split stations may join merged units and
+  // far-apart merges are not proposed (2026-12-15). The check below is about
+  // the rule, not about how this layout is found.
+  const session = createSession({ ...trouser(100), rules: { mergedWorkstationMaxGap: undefined } });
   assert.ok(!("reason" in session));
-  const old = attemptAtCycle(session, (60 * 0.85) / 100, null);
-  assert.ok("candidate" in old);
+  const cycle = (60 * 0.85) / 100;
+  const built = buildStations(session.graph, cycle, session.rules, session.input.machineInventory);
+  assert.ok(built.ok);
+  const mergedUnits = [[5, 16], [7, 19]];
+  const inMerged = new Set(mergedUnits.flat());
+  const units = [...built.stations.map((_, i) => i).filter((i) => !inMerged.has(i)).map((i) => [i]), ...mergedUnits].sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
+  const candidate = realize(session, { cycle, stations: built.stations, units });
+  assert.ok(candidate);
+  const old = { candidate };
   const k = old.candidate.evaluation.metrics.kpis;
 
   it("the old layout really has planned 102.00 and predicted 87.89 pcs/hr with 19 operators", () => {

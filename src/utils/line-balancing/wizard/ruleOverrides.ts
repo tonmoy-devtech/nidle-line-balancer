@@ -8,10 +8,10 @@
 import { DEFAULT_PROVISIONAL_RULES, resolveRules } from "../optimizer/provisionalRules.ts";
 import type { ProvisionalRules } from "../../../types/pre-production/lineBalancingOptimizer.types.ts";
 
-export type NumericRuleField = "minSkillPerformance" | "maxOperationsPerWorkstation" | "maxPartsPerWorkstation" | "bestFitAllowedOutputLoss" | "manpowerTolerance";
+export type NumericRuleField = "minSkillPerformance" | "maxOperationsPerWorkstation" | "maxPartsPerWorkstation" | "bestFitAllowedOutputLoss" | "manpowerTolerance" | "mergedWorkstationMaxGap";
 export type FlagRuleField = "enforceTraining" | "allowMissingSkill";
 
-export const NUMERIC_RULE_FIELDS: readonly NumericRuleField[] = ["minSkillPerformance", "maxOperationsPerWorkstation", "maxPartsPerWorkstation", "bestFitAllowedOutputLoss", "manpowerTolerance"];
+export const NUMERIC_RULE_FIELDS: readonly NumericRuleField[] = ["minSkillPerformance", "maxOperationsPerWorkstation", "maxPartsPerWorkstation", "bestFitAllowedOutputLoss", "manpowerTolerance", "mergedWorkstationMaxGap"];
 export const FLAG_RULE_FIELDS: readonly FlagRuleField[] = ["enforceTraining", "allowMissingSkill"];
 
 export interface RuleOverrides {
@@ -46,6 +46,7 @@ export function checkRuleField(field: NumericRuleField, text: string): { ok: tru
       return { ok: true, value: n };
     case "maxOperationsPerWorkstation":
     case "maxPartsPerWorkstation":
+    case "mergedWorkstationMaxGap":
       if (!(Number.isInteger(n) && n >= 1 && n <= 20)) return { ok: false, error: "A whole number from 1 to 20." };
       return { ok: true, value: n };
     case "bestFitAllowedOutputLoss":

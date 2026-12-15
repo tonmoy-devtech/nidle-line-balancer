@@ -294,7 +294,10 @@ describe("Manpower policy — Minimum Manpower", () => {
     assert.equal(a.status, "infeasible");
     assert.equal(a.layout, null);
     // 300 is beyond the line itself (Hoodie tops out near 120 pcs/hr: all OVL machines in use).
-    assert.match(a.reason ?? "", /^Target 300\.00 pcs\/hr is above what this line can produce: the best layout reaches 119\.78 pcs\/hr with 19 people/);
+    // Same best output as before; extra operators that add no output are no
+    // longer counted (approved 2026-12-15), so at most the former 19 people.
+    const m = /^Target 300\.00 pcs\/hr is above what this line can produce: the best layout reaches 119\.78 pcs\/hr with (\d+) people/.exec(a.reason ?? "");
+    assert.ok(m && Number(m[1]) <= 19, a.reason ?? "");
     assert.match(a.reason ?? "", /all 9 OVL machines are in use at the bottleneck "Sleeve Attach"/);
     assert.match(a.reason ?? "", /This is not caused by the manpower policy \(allowed 19–21 people \(Planned MP 20 ± 5 %\)\)\./);
   });

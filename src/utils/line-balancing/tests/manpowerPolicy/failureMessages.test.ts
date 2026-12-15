@@ -25,7 +25,10 @@ describe("Trouser, Planned MP 25 ± 5 %, target 150 (the reported case): two sep
 
   it("Minimum Manpower: 150 is above what the line can produce at any headcount — not the policy", () => {
     assert.equal(min.status, "infeasible");
-    assert.match(min.reason ?? "", /^Target 150\.00 pcs\/hr is above what this line can produce: the best layout reaches 116\.\d{2} pcs\/hr with 23 people/);
+    // Measured without the policy: the fewest people the search finds for the
+    // line's best output (extra operators add none — approved 2026-12-15; was 23).
+    const m = /^Target 150\.00 pcs\/hr is above what this line can produce: the best layout reaches 116\.\d{2} pcs\/hr with (\d+) people/.exec(min.reason ?? "");
+    assert.ok(m && Number(m[1]) <= 23, min.reason ?? "");
     assert.match(min.reason ?? "", /all 3 DNLS machines are in use at the bottleneck "Side Seam Topstitch"/);
     assert.match(min.reason ?? "", /To fix it: lower the target to 116\.\d{2} pcs\/hr or less, or add DNLS machines\./);
     assert.match(min.reason ?? "", /This is not caused by the manpower policy \(allowed 24–26 people \(Planned MP 25 ± 5 %\)\)\./);
@@ -46,11 +49,14 @@ describe("Minimum Manpower — each cause has its own message", () => {
   it("the line meets the target but with fewer people than the policy minimum (Trouser, Planned MP 25, target 100)", () => {
     const [, min] = run("STY-TRS-04", 25, 100);
     assert.equal(min.status, "infeasible");
-    assert.equal(min.reason,
-      "Target 100.00 pcs/hr is infeasible under the current manpower policy (allowed 24–26 people (Planned MP 25 ± 5 %)): " +
-      "this line meets it with 23 people, fewer than the policy minimum 24, because more operators add no output " +
-      "(all 3 DNLS machines are in use at the bottleneck \"Side Seam Topstitch\"). To fix it: lower Planned MP to 24 (allowed 23–25), " +
-      "raise the Manpower allowance to 8 % or add DNLS machines. No operator was added to make it fit.");
+    // The fewest people that meet the target (at most the former 23); the fix
+    // names the largest lower Planned MP whose ± 5 % range holds that headcount.
+    const m = /^Target 100\.00 pcs\/hr is infeasible under the current manpower policy \(allowed 24–26 people \(Planned MP 25 ± 5 %\)\): this line meets it with (\d+) people, fewer than the policy minimum 24, because more operators add no output \(all 3 DNLS machines are in use at the bottleneck "Side Seam Topstitch"\)\. To fix it: lower Planned MP to (\d+) \(allowed (\d+)–(\d+)\), raise the Manpower allowance to \d+ % or add DNLS machines\. No operator was added to make it fit\.$/.exec(min.reason ?? "");
+    assert.ok(m, min.reason ?? "");
+    const [n, p, lo, hi] = [m[1], m[2], m[3], m[4]].map(Number) as [number, number, number, number];
+    assert.ok(n <= 23, `${n} people`);
+    assert.deepEqual([lo, hi], [Math.ceil(p * 0.95), Math.floor(p * 1.05)]);
+    assert.ok(lo <= n && n <= hi, `Planned MP ${p} allows ${lo}–${hi}, layout needs ${n}`);
   });
 
   it("the target needs more operators than the policy maximum (Polo, Planned MP 5, target 50)", () => {

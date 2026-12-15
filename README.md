@@ -16,6 +16,7 @@ The audited engine is the single source of truth for both the manual line-layout
 | `npm test` | Runs all unit tests with Node's built-in `node:test` (Node ≥ 23.6 runs `.ts` natively). |
 | `npm run typecheck` | Runs `tsc -b` (app + Vite config projects) in strict mode. |
 | `npm run test:coverage` | Runs the tests with Node's built-in code coverage (engine files only). |
+| `npm run bench:suggest` | AI Suggest benchmark on the simulated data (5 styles × 3 lines × Planned MP 12–30). Options: `LB_GAP` (`off`, `1`, `2`), `LB_SUPPORT=off`, `LB_OUT`, `LB_COMPARE` (a saved result). Results: [docs/ai-suggest-improvement](docs/ai-suggest-improvement/report.md). |
 
 **Stack** (same as nidleweb-react): React 19, TypeScript ~5.8, Vite 6 with `@vitejs/plugin-react-swc`, Tailwind CSS v4 (`@tailwindcss/postcss`, `data-theme` dark mode), PrimeReact 10, lucide-react, react-router 7, zod.
 
@@ -176,6 +177,20 @@ Planned MP is the **reference** manpower, not a fixed value. A layout's headcoun
 - **Target efficiency:** a valid value below 40 % (`TARGET_EFFICIENCY_PLAUSIBLE_MIN_PCT`) shows a non-blocking "unusually low" warning in the wizard and the Settings drawer. The accepted range (more than 0, at most 100) and every formula are unchanged.
 - The engine version stays **1.1.0** and the schema stays **v3**.
 
+## AI Suggest improvement (2026-12-15)
+
+Full report, numbers and decisions: [docs/ai-suggest-improvement/report.md](docs/ai-suggest-improvement/report.md).
+
+- **Operator proximity (PROVISIONAL rule `mergedWorkstationMaxGap`, default 1).** One operator may run several workstations only if neighbouring ones are at most this many line positions apart; a support workstation must be as close to the nearest workstation where the supported operation is assigned. Line position = rank of the WS number (no floor-layout data yet; two-sided and U-shaped lines are not modelled). AI Suggest never proposes a violation; on the board it is a **warning** (`MERGED_WORKSTATIONS_FAR_APART`, `SUPPORT_WORKSTATION_FAR_APART`). Editable per run in the wizard (Advanced: rules used → Merged WS max gap). Layouts stored before the rule are not checked.
+- **Uneven splits.** Besides equal splits, the optimizer builds "fill" splits: all stations of a long operation at the cycle, the small remainder on one more station that shares an operator with a neighbour. A remainder that finds no partner goes back to an equal split.
+- **Split stations may join a merged unit** (one operator: part of a split operation + a small neighbouring operation). Support stations never join one.
+- **Reclaiming idle operators.** New moves: one parallel station fewer for a split operation, two light neighbouring units under one operator, a light station absorbed into stations with spare time (flow order kept), and "free an operator and give them to the bottleneck" scored as one move.
+- **Support workstations** follow the v3 board rules (nidleweb-react): same machine type (helper operations excepted), never the same operation assigned and supported on one WS, Assigned + Support ≤ Available, support minutes calculated automatically by AI Suggest (entered by hand on the board). New move: a parallel station of a split operation replaced by support minutes from a nearby lighter station. `OptimizerInput.useSupport = false` turns support off (comparison only).
+- **Candidate score (Maximum Output):** inside the manpower policy → higher predicted output → fewer people (inside the policy; nearer the range when outside it) → fewer operations tied at the bottleneck (so the search does not stop when two operations share the highest workload) → higher balance efficiency → fewer workstations → fewer split / support stations. Predicted output is never traded for balance.
+- **Published real boards** (basic T-shirt, polo): AI Suggest beats both on the same inputs — see [real-data-check.md](docs/ai-suggest-improvement/real-data-check.md).
+- **Search:** the original construction and moves run first with the former budget (so their result is reproduced), then the new constructions and moves with the rest. `DEFAULT_MAX_EVALUATIONS` 400 → 1000, `MIN_MANPOWER_STEP_EVALUATIONS` 150 → 375. A run now takes about 0.3–1 s in the browser (was 0.1–0.5 s).
+- No formula, KPI or business rule changed. Results remain **estimated**; the "proven" badges keep their former bounds.
+
 ## Assumptions and limitations
 1. A machine-type skill value is treated as a performance ratio (SMV/CT). The NIDLE IoT code suggests this, but it isn't documented.
 2. Several history records for the same operator and operation are combined as a sample-weighted mean. When skill records are duplicated, the first valid one is used.
@@ -185,3 +200,5 @@ Planned MP is the **reference** manpower, not a fixed value. A layout's headcoun
 6. Support time above Av, or Assigned + Support above Av, is reported as an error, and dependent KPIs become `null`. The engine never scales a value down.
 7. Merged-group load divides by 60 (F19, as approved). If a group's member Av doesn't sum to 60, a `MERGED_AV_NOT_60` warning is raised.
 8. The engine (`computeLayoutMetrics`) covers only these formulas. Machine-type, precedence, inventory and training constraints are checked separately by `evaluateLayout` (Phase 2). Observed (IoT) production is not used.
+9. Operator proximity uses WS numbers as line positions (provisional): it is replaced by real floor-layout positions when that data exists (see the AI Suggest improvement report).
+10. A support workstation supports at most one operation in AI Suggest layouts (the board allows several).

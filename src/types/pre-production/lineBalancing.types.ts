@@ -235,7 +235,10 @@ export type WarningCode =
   | "MAX_PARTS_PER_WORKSTATION"
   // Manpower policy (controlled flexibility around Planned MP)
   | "MANPOWER_BELOW_POLICY"
-  | "MANPOWER_ABOVE_POLICY";
+  | "MANPOWER_ABOVE_POLICY"
+  // Operator proximity (PROVISIONAL flow-order model)
+  | "MERGED_WORKSTATIONS_FAR_APART"
+  | "SUPPORT_WORKSTATION_FAR_APART";
 
 export interface EngineWarning {
   code: WarningCode;

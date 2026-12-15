@@ -1,0 +1,79 @@
+Maximum Output · proximity gap 1 · support off · docs/ai-suggest-improvement/results/after-gap1-nosupport.json
+Polo Shirt L01 MP12 ppl 12 ws 15 BN 0.600/0.571 out 100.0/105.0 bal 79.2% loss 20.8% eff 83.1% idle 20.8% <70% 4 split 1 merged 3 sup 0 prox 0 warn 9
+Polo Shirt L01 MP16 ppl 16 ws 19 BN 0.420/0.420 out 142.9/142.9 bal 84.8% loss 15.2% eff 84.8% idle 15.2% <70% 3 split 4 merged 3 sup 0 prox 0 warn 10
+Polo Shirt L01 MP20 ppl 21 ws 22 BN 0.350/0.299 out 171.4/200.6 bal 77.6% loss 22.4% eff 90.7% idle 22.4% <70% 6 split 5 merged 1 sup 0 prox 0 warn 4
+Polo Shirt L01 MP25 ppl 26 ws 31 BN 0.250/0.242 out 240.0/248.2 bal 87.7% loss 12.3% eff 90.7% idle 12.3% <70% 4 split 10 merged 4 sup 0 prox 0 warn 1
+Polo Shirt L01 MP30 ppl 31 ws 31 BN 0.250/0.220 out 240.0/272.7 bal 73.5% loss 26.5% eff 83.6% idle 26.5% <70% 11 split 10 merged 0 sup 0 prox 0 warn 6
+Polo Shirt L05 MP12 ppl 12 ws 15 BN 0.600/0.571 out 100.0/105.0 bal 79.2% loss 20.8% eff 83.1% idle 20.8% <70% 4 split 1 merged 3 sup 0 prox 0 warn 9
+Polo Shirt L05 MP16 ppl 16 ws 19 BN 0.420/0.420 out 142.9/142.9 bal 84.8% loss 15.2% eff 84.8% idle 15.2% <70% 3 split 4 merged 3 sup 0 prox 0 warn 10
+Polo Shirt L05 MP20 ppl 21 ws 22 BN 0.350/0.299 out 171.4/200.6 bal 77.6% loss 22.4% eff 90.7% idle 22.4% <70% 6 split 5 merged 1 sup 0 prox 0 warn 4
+Polo Shirt L05 MP25 ppl 26 ws 26 BN 0.300/0.261 out 200.0/230.0 bal 73.1% loss 26.9% eff 84.0% idle 26.9% <70% 12 split 8 merged 0 sup 0 prox 0 warn 6
+Polo Shirt L05 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 26: more operator
+Polo Shirt L09 MP12 ppl 12 ws 15 BN 0.600/0.571 out 100.0/105.0 bal 79.2% loss 20.8% eff 83.1% idle 20.8% <70% 4 split 1 merged 3 sup 0 prox 0 warn 9
+Polo Shirt L09 MP16 ppl 16 ws 19 BN 0.420/0.420 out 142.9/142.9 bal 84.8% loss 15.2% eff 84.8% idle 15.2% <70% 3 split 4 merged 3 sup 0 prox 0 warn 10
+Polo Shirt L09 MP20 ppl 21 ws 22 BN 0.350/0.299 out 171.4/200.6 bal 77.6% loss 22.4% eff 90.7% idle 22.4% <70% 6 split 5 merged 1 sup 0 prox 0 warn 4
+Polo Shirt L09 MP25 ppl 26 ws 31 BN 0.250/0.242 out 240.0/248.2 bal 87.7% loss 12.3% eff 90.7% idle 12.3% <70% 4 split 10 merged 4 sup 0 prox 0 warn 1
+Polo Shirt L09 MP30 ppl 31 ws 31 BN 0.250/0.220 out 240.0/272.7 bal 73.5% loss 26.5% eff 83.6% idle 26.5% <70% 11 split 10 merged 0 sup 0 prox 0 warn 6
+T-Shirt    L01 MP12 ppl 12 ws 14 BN 0.320/0.320 out 187.5/187.5 bal 83.3% loss 16.7% eff 83.3% idle 16.7% <70% 3 split 3 merged 2 sup 0 prox 0 warn 7
+T-Shirt    L01 MP16 — infeasible: Planned MP 16 ± 5 % needs at least 16 people, but this line can use only 15: more operator
+T-Shirt    L01 MP20 — infeasible: Planned MP 20 ± 5 % needs at least 19 people, but this line can use only 15: more operator
+T-Shirt    L01 MP25 — infeasible: Planned MP 25 ± 5 % needs at least 24 people, but this line can use only 15: more operator
+T-Shirt    L01 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 15: more operator
+T-Shirt    L05 MP12 ppl 12 ws 14 BN 0.320/0.320 out 187.5/187.5 bal 83.3% loss 16.7% eff 83.3% idle 16.7% <70% 3 split 3 merged 2 sup 0 prox 0 warn 7
+T-Shirt    L05 MP16 — infeasible: Planned MP 16 ± 5 % needs at least 16 people, but this line can use only 15: more operator
+T-Shirt    L05 MP20 — infeasible: Planned MP 20 ± 5 % needs at least 19 people, but this line can use only 15: more operator
+T-Shirt    L05 MP25 — infeasible: Planned MP 25 ± 5 % needs at least 24 people, but this line can use only 15: more operator
+T-Shirt    L05 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 15: more operator
+T-Shirt    L09 MP12 ppl 12 ws 14 BN 0.320/0.320 out 187.5/187.5 bal 83.3% loss 16.7% eff 83.3% idle 16.7% <70% 3 split 3 merged 2 sup 0 prox 0 warn 7
+T-Shirt    L09 MP16 ppl 16 ws 16 BN 0.300/0.253 out 200.0/236.8 bal 66.7% loss 33.3% eff 78.9% idle 33.3% <70% 8 split 4 merged 0 sup 0 prox 0 warn 5
+T-Shirt    L09 MP20 — infeasible: Planned MP 20 ± 5 % needs at least 19 people, but this line can use only 16: more operator
+T-Shirt    L09 MP25 — infeasible: Planned MP 25 ± 5 % needs at least 24 people, but this line can use only 16: more operator
+T-Shirt    L09 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 16: more operator
+Hoodie     L01 MP12 ppl 12 ws 13 BN 0.830/0.787 out 72.3/76.3 bal 65.1% loss 34.9% eff 68.6% idle 34.9% <70% 7 split 0 merged 1 sup 0 prox 0 warn 10
+Hoodie     L01 MP16 ppl 16 ws 17 BN 0.600/0.517 out 100.0/116.0 bal 67.5% loss 32.5% eff 78.3% idle 32.5% <70% 7 split 1 merged 1 sup 0 prox 0 warn 11
+Hoodie     L01 MP20 ppl 19 ws 19 BN 0.550/0.501 out 109.1/119.8 bal 62.0% loss 38.0% eff 68.1% idle 38.0% <70% 13 split 2 merged 0 sup 0 prox 0 warn 8
+Hoodie     L01 MP25 — infeasible: Planned MP 25 ± 5 % needs at least 24 people, but this line can use only 19: more operator
+Hoodie     L01 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 19: more operator
+Hoodie     L05 MP12 ppl 12 ws 13 BN 0.830/0.787 out 72.3/76.3 bal 65.1% loss 34.9% eff 68.6% idle 34.9% <70% 7 split 0 merged 1 sup 0 prox 0 warn 10
+Hoodie     L05 MP16 ppl 16 ws 17 BN 0.600/0.517 out 100.0/116.0 bal 67.5% loss 32.5% eff 78.3% idle 32.5% <70% 7 split 1 merged 1 sup 0 prox 0 warn 11
+Hoodie     L05 MP20 ppl 19 ws 19 BN 0.550/0.501 out 109.1/119.8 bal 62.0% loss 38.0% eff 68.1% idle 38.0% <70% 13 split 2 merged 0 sup 0 prox 0 warn 8
+Hoodie     L05 MP25 — infeasible: Planned MP 25 ± 5 % needs at least 24 people, but this line can use only 19: more operator
+Hoodie     L05 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 19: more operator
+Hoodie     L09 MP12 ppl 12 ws 13 BN 0.830/0.787 out 72.3/76.3 bal 65.1% loss 34.9% eff 68.6% idle 34.9% <70% 7 split 0 merged 1 sup 0 prox 0 warn 10
+Hoodie     L09 MP16 ppl 16 ws 17 BN 0.600/0.517 out 100.0/116.0 bal 67.5% loss 32.5% eff 78.3% idle 32.5% <70% 7 split 1 merged 1 sup 0 prox 0 warn 11
+Hoodie     L09 MP20 — infeasible: Planned MP 20 ± 5 % needs at least 19 people, but this line can use only 18: more operator
+Hoodie     L09 MP25 — infeasible: Planned MP 25 ± 5 % needs at least 24 people, but this line can use only 18: more operator
+Hoodie     L09 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 18: more operator
+Trouser    L01 MP12 ppl 12 ws 14 BN 0.880/0.833 out 68.2/72.0 bal 65.4% loss 34.6% eff 69.1% idle 34.6% <70% 8 split 0 merged 2 sup 0 prox 0 warn 9
+Trouser    L01 MP16 ppl 16 ws 16 BN 0.600/0.522 out 100.0/115.0 bal 72.0% loss 28.0% eff 82.8% idle 28.0% <70% 6 split 0 merged 0 sup 0 prox 0 warn 10
+Trouser    L01 MP20 ppl 19 ws 20 BN 0.550/0.489 out 109.1/122.7 bal 66.1% loss 33.9% eff 74.4% idle 33.9% <70% 11 split 2 merged 1 sup 0 prox 0 warn 10
+Trouser    L01 MP25 — infeasible: Planned MP 25 ± 5 % needs at least 24 people, but this line can use only 23: more operator
+Trouser    L01 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 23: more operator
+Trouser    L05 MP12 ppl 12 ws 14 BN 0.880/0.833 out 68.2/72.0 bal 65.4% loss 34.6% eff 69.1% idle 34.6% <70% 8 split 0 merged 2 sup 0 prox 0 warn 9
+Trouser    L05 MP16 ppl 16 ws 16 BN 0.600/0.522 out 100.0/115.0 bal 72.0% loss 28.0% eff 82.8% idle 28.0% <70% 6 split 0 merged 0 sup 0 prox 0 warn 10
+Trouser    L05 MP20 ppl 21 ws 22 BN 0.500/0.450 out 120.0/133.2 bal 65.8% loss 34.2% eff 73.0% idle 34.2% <70% 15 split 4 merged 1 sup 0 prox 0 warn 9
+Trouser    L05 MP25 ppl 26 ws 27 BN 0.350/0.360 out 171.4/166.8 bal 75.9% loss 24.1% eff 73.9% idle 24.1% <70% 8 split 7 merged 1 sup 0 prox 0 warn 4
+Trouser    L05 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 27: more operator
+Trouser    L09 MP12 ppl 12 ws 14 BN 0.880/0.833 out 68.2/72.0 bal 65.4% loss 34.6% eff 69.1% idle 34.6% <70% 8 split 0 merged 2 sup 0 prox 0 warn 9
+Trouser    L09 MP16 ppl 16 ws 16 BN 0.600/0.522 out 100.0/115.0 bal 72.0% loss 28.0% eff 82.8% idle 28.0% <70% 6 split 0 merged 0 sup 0 prox 0 warn 10
+Trouser    L09 MP20 ppl 21 ws 22 BN 0.500/0.450 out 120.0/133.2 bal 65.8% loss 34.2% eff 73.0% idle 34.2% <70% 15 split 4 merged 1 sup 0 prox 0 warn 9
+Trouser    L09 MP25 ppl 26 ws 27 BN 0.350/0.360 out 171.4/166.8 bal 75.9% loss 24.1% eff 73.9% idle 24.1% <70% 8 split 7 merged 1 sup 0 prox 0 warn 4
+Trouser    L09 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 27: more operator
+Jacket     L01 MP12 ppl 12 ws 14 BN 1.050/1.050 out 57.1/57.1 bal 73.2% loss 26.8% eff 73.2% idle 26.8% <70% 5 split 0 merged 2 sup 0 prox 0 warn 14
+Jacket     L01 MP16 ppl 16 ws 16 BN 0.800/0.702 out 75.0/85.5 bal 72.0% loss 28.0% eff 82.1% idle 28.0% <70% 7 split 0 merged 0 sup 0 prox 0 warn 10
+Jacket     L01 MP20 ppl 21 ws 23 BN 0.600/0.560 out 100.0/107.1 bal 73.2% loss 26.8% eff 78.4% idle 26.8% <70% 10 split 4 merged 2 sup 0 prox 0 warn 9
+Jacket     L01 MP25 ppl 26 ws 28 BN 0.451/0.421 out 133.0/142.5 bal 78.6% loss 21.4% eff 84.2% idle 21.4% <70% 7 split 6 merged 2 sup 0 prox 0 warn 6
+Jacket     L01 MP30 ppl 29 ws 29 BN 0.450/0.391 out 133.3/153.3 bal 70.7% loss 29.3% eff 81.2% idle 29.3% <70% 13 split 7 merged 0 sup 0 prox 0 warn 11
+Jacket     L05 MP12 ppl 12 ws 14 BN 1.050/1.050 out 57.1/57.1 bal 73.2% loss 26.8% eff 73.2% idle 26.8% <70% 5 split 0 merged 2 sup 0 prox 0 warn 14
+Jacket     L05 MP16 ppl 16 ws 16 BN 0.800/0.702 out 75.0/85.5 bal 72.0% loss 28.0% eff 82.1% idle 28.0% <70% 7 split 0 merged 0 sup 0 prox 0 warn 10
+Jacket     L05 MP20 ppl 21 ws 23 BN 0.600/0.560 out 100.0/107.1 bal 73.2% loss 26.8% eff 78.4% idle 26.8% <70% 10 split 4 merged 2 sup 0 prox 0 warn 9
+Jacket     L05 MP25 ppl 24 ws 24 BN 0.600/0.504 out 100.0/118.9 bal 64.0% loss 36.0% eff 76.2% idle 36.0% <70% 18 split 4 merged 0 sup 0 prox 0 warn 8
+Jacket     L05 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 24: more operator
+Jacket     L09 MP12 ppl 12 ws 14 BN 1.050/1.050 out 57.1/57.1 bal 73.2% loss 26.8% eff 73.2% idle 26.8% <70% 5 split 0 merged 2 sup 0 prox 0 warn 14
+Jacket     L09 MP16 ppl 16 ws 16 BN 0.800/0.702 out 75.0/85.5 bal 72.0% loss 28.0% eff 82.1% idle 28.0% <70% 7 split 0 merged 0 sup 0 prox 0 warn 10
+Jacket     L09 MP20 ppl 21 ws 23 BN 0.600/0.560 out 100.0/107.1 bal 73.2% loss 26.8% eff 78.4% idle 26.8% <70% 10 split 4 merged 2 sup 0 prox 0 warn 9
+Jacket     L09 MP25 ppl 26 ws 26 BN 0.600/0.495 out 100.0/121.1 bal 59.1% loss 40.9% eff 71.6% idle 40.9% <70% 21 split 4 merged 0 sup 0 prox 0 warn 6
+Jacket     L09 MP30 — infeasible: Planned MP 30 ± 5 % needs at least 29 people, but this line can use only 27: more operator
+
+50/75 feasible · balance min 59.1 median 73.1 max 87.7 · ≥ 85 %: 2 · proximity violations (gap 1): 0 · predicted ≥ target: 9
+vs docs/ai-suggest-improvement/results/before.json: predicted output better 14, same 16, worse 20
